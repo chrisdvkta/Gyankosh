@@ -1,0 +1,15 @@
+arvix:
+  categories:
+    - cs.AI
+    - cs.CV
+    - cs.LG
+    - cs.CL
+    - cs.CR
+  start_year: 2015
+  max_results: 10000
+  batch_size: 100
+
+storage:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  db_path: data/processed/papers.db
