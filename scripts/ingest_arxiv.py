@@ -1,4 +1,4 @@
-from email import feedparser
+import feedparser
 import json
 from pathlib import Path
 import time
@@ -12,7 +12,7 @@ CONFIG = yaml.safe_load(open("config.yaml"))
 BASE_URL = "http://export.arxiv.org/api/query"
 
 
-def fetch_arxiv(category, start=0, max_results=100):
+def fetch_arvix(category, start=0, max_results=100):
     query = {
         "search_query": f"cat:{category}",
         "start": start,
@@ -20,8 +20,9 @@ def fetch_arxiv(category, start=0, max_results=100):
         "sortBy": "submittedDate",
         "sortOrder": "descending",
     }
+    headers = {"User-Agent": "MyArxivIngestor/1.0 (contact: your-email@example.com)"}
 
-    response = requests.get(BASE_URL, params=query, timeout=30)
+    response = requests.get(BASE_URL, headers=headers, params=query, timeout=30)
     response.raise_for_status()
     return feedparser.parse(response.text)
 
@@ -29,13 +30,15 @@ def fetch_arxiv(category, start=0, max_results=100):
 def ingest_category(category):
     raw_dir = Path(CONFIG["storage"]["raw_dir"])
     raw_dir.mkdir(parents=True, exist_ok=True)
-    max_results = CONFIG["arxiv"]["max_results"]
-    batch_size = CONFIG["arxiv"]["batch_size"]
+    max_results = CONFIG["arvix"]["max_results"]
+    batch_size = CONFIG["arvix"]["batch_size"]
 
     all_entries = []
 
-    for start in tqdm(range(0, max_results, batch_size), desc=f"Ingesting {category}"):
-        feed = fetch_arxiv(category, start, batch_size)
+    for start in tqdm.tqdm(
+        range(0, max_results, batch_size), desc=f"Ingesting {category}"
+    ):
+        feed = fetch_arvix(category, start, batch_size)
         if not feed.entries:
             break
         all_entries.extend(feed.entries)
@@ -49,5 +52,5 @@ def ingest_category(category):
 
 
 if __name__ == "__main__":
-    for cat in CONFIG["arxiv"]["categories"]:
+    for cat in CONFIG["arvix"]["categories"]:
         ingest_category(cat)
