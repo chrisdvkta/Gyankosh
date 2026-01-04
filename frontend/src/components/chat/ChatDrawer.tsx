@@ -1,0 +1,427 @@
+"use client";
+
+import { useState, useRef, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Send,
+  Loader2,
+  Trash2,
+  Globe,
+  FileText,
+  Bot,
+  User,
+  Copy,
+  Check,
+  Sparkles,
+} from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
+import { api, type Paper, type ChatMessage as APIChatMessage } from "@/lib/api";
+
+interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources?: { paper_id: string; title: string }[];
+  timestamp: Date;
+}
+
+interface ChatDrawerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  paper?: Paper; // If provided, chat is paper-specific
+}
+
+export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [mode, setMode] = useState<"global" | "paper">(
+    paper ? "paper" : "global"
+  );
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-scroll to bottom on new messages
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  // Focus input when drawer opens
+  useEffect(() => {
+    if (open && inputRef.current) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [open]);
+
+  // Update mode when paper changes
+  useEffect(() => {
+    if (paper) {
+      setMode("paper");
+    }
+  }, [paper]);
+
+  // Convert messages to API format
+  const getConversationHistory = (): APIChatMessage[] => {
+    return messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+  };
+
+  const handleSend = useCallback(async () => {
+    if (!input.trim() || isLoading) return;
+
+    const userMessage: Message = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: input.trim(),
+      timestamp: new Date(),
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await api.askQuestion({
+        question: userMessage.content,
+        paper_id: mode === "paper" && paper ? paper.paper_id : undefined,
+        history: getConversationHistory(),
+        top_k: 5,
+      });
+
+      const assistantMessage: Message = {
+        id: `assistant-${Date.now()}`,
+        role: "assistant",
+        content: response.answer,
+        sources: response.citations,
+        timestamp: new Date(),
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (err) {
+      console.error("Error sending message:", err);
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to get response";
+      setError(errorMessage);
+
+      // Add error message to chat
+      const errorAssistantMessage: Message = {
+        id: `error-${Date.now()}`,
+        role: "assistant",
+        content: `Sorry, I encountered an error: ${errorMessage}. Please try again.`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorAssistantMessage]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [input, isLoading, messages, mode, paper]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const clearConversation = () => {
+    setMessages([]);
+    setError(null);
+  };
+
+  const copyMessage = async (content: string, id: string) => {
+    await navigator.clipboard.writeText(content);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  // Suggested questions
+  const suggestedQuestions = paper
+    ? [
+        "What is the main contribution of this paper?",
+        "What methodology does this paper use?",
+        "What are the key results?",
+        "What are the limitations of this work?",
+      ]
+    : [
+        "What are the latest advances in transformer architectures?",
+        "How does RLHF work in language models?",
+        "What are the key challenges in federated learning?",
+      ];
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full sm:w-[540px] p-0 flex flex-col"
+      >
+        {/* Header */}
+        <SheetHeader className="px-4 py-3 border-b">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center">
+                <Sparkles className="h-4 w-4 text-primary" />
+              </div>
+              <div>
+                <SheetTitle className="text-left">
+                  {paper ? "Ask about this paper" : "Research Assistant"}
+                </SheetTitle>
+                {paper && (
+                  <p className="text-xs text-muted-foreground truncate max-w-[300px]">
+                    {paper.title}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={clearConversation}
+              disabled={messages.length === 0}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* Mode Toggle */}
+          {paper && (
+            <div className="flex gap-2 mt-2">
+              <Button
+                variant={mode === "paper" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setMode("paper")}
+                className="flex-1"
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                This Paper
+              </Button>
+              <Button
+                variant={mode === "global" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setMode("global")}
+                className="flex-1"
+              >
+                <Globe className="h-4 w-4 mr-2" />
+                All Papers
+              </Button>
+            </div>
+          )}
+        </SheetHeader>
+
+        {/* Messages */}
+        <ScrollArea className="flex-1 px-4 py-4" ref={scrollRef}>
+          {messages.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center">
+              <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                <Bot className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <h3 className="font-medium mb-2">
+                {paper ? "Ask about this paper" : "Research Assistant"}
+              </h3>
+              <p className="text-sm text-muted-foreground mb-6 max-w-[300px]">
+                {paper
+                  ? "I can answer questions about this paper's contributions, methodology, and results."
+                  : "I can help you explore research topics and find answers across papers."}
+              </p>
+
+              {/* Suggested Questions */}
+              <div className="flex flex-col gap-2 w-full max-w-[300px]">
+                <span className="text-xs text-muted-foreground mb-1">
+                  Try asking:
+                </span>
+                {suggestedQuestions.map((q) => (
+                  <Button
+                    key={q}
+                    variant="outline"
+                    size="sm"
+                    className="text-left justify-start h-auto py-2 px-3 text-wrap"
+                    onClick={() => {
+                      setInput(q);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {q}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <AnimatePresence>
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className={cn(
+                      "flex gap-3",
+                      message.role === "user" && "flex-row-reverse"
+                    )}
+                  >
+                    {/* Avatar */}
+                    <div
+                      className={cn(
+                        "h-8 w-8 rounded-full flex-shrink-0 flex items-center justify-center",
+                        message.role === "user"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted"
+                      )}
+                    >
+                      {message.role === "user" ? (
+                        <User className="h-4 w-4" />
+                      ) : (
+                        <Bot className="h-4 w-4" />
+                      )}
+                    </div>
+
+                    {/* Message Content */}
+                    <div
+                      className={cn(
+                        "flex-1 max-w-[85%]",
+                        message.role === "user" && "text-right"
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "inline-block rounded-2xl px-4 py-2 text-sm",
+                          message.role === "user"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted"
+                        )}
+                      >
+                        <p className="whitespace-pre-wrap text-left">
+                          {message.content}
+                        </p>
+
+                        {/* Sources */}
+                        {message.sources && message.sources.length > 0 && (
+                          <div className="mt-3 pt-3 border-t border-current/20">
+                            <span className="text-xs opacity-70">Sources:</span>
+                            {message.sources.map((source) => (
+                              <div
+                                key={source.paper_id}
+                                className="mt-1 text-xs opacity-70"
+                              >
+                                • {source.title || source.paper_id}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Copy Button for Assistant */}
+                      {message.role === "assistant" && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 mt-1"
+                          onClick={() =>
+                            copyMessage(message.content, message.id)
+                          }
+                        >
+                          {copiedId === message.id ? (
+                            <Check className="h-3 w-3 text-green-500" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+
+              {/* Loading Indicator */}
+              {isLoading && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex gap-3"
+                >
+                  <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
+                    <Bot className="h-4 w-4" />
+                  </div>
+                  <div className="bg-muted rounded-2xl px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="text-sm text-muted-foreground">
+                        Thinking...
+                      </span>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </div>
+          )}
+        </ScrollArea>
+
+        {/* Input Area */}
+        <div className="p-4 border-t bg-card">
+          <div className="flex gap-2">
+            <Textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                mode === "paper"
+                  ? "Ask about this paper..."
+                  : "Ask a research question..."
+              }
+              className="min-h-[80px] resize-none"
+              disabled={isLoading}
+            />
+          </div>
+          <div className="flex items-center justify-between mt-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs">
+                {mode === "paper" ? (
+                  <>
+                    <FileText className="h-3 w-3 mr-1" />
+                    Paper-specific
+                  </>
+                ) : (
+                  <>
+                    <Globe className="h-3 w-3 mr-1" />
+                    Global
+                  </>
+                )}
+              </Badge>
+            </div>
+            <Button
+              onClick={handleSend}
+              disabled={!input.trim() || isLoading}
+              size="sm"
+            >
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <Send className="h-4 w-4 mr-2" />
+                  Send
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
