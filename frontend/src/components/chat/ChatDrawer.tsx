@@ -13,6 +13,9 @@ import {
   Copy,
   Check,
   Sparkles,
+  FileType,
+  AlertCircle,
+  BookOpen,
 } from "lucide-react";
 import {
   Sheet,
@@ -24,15 +27,24 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { api, type Paper, type ChatMessage as APIChatMessage } from "@/lib/api";
+import { api, type Paper, type PDFChunkSource } from "@/lib/api";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   sources?: { paper_id: string; title: string }[];
+  pdfSources?: PDFChunkSource[];
   timestamp: Date;
+  usedPdf?: boolean;
 }
 
 interface ChatDrawerProps {
@@ -48,6 +60,11 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
   const [mode, setMode] = useState<"global" | "paper">(
     paper ? "paper" : "global"
   );
+  const [usePdfContent, setUsePdfContent] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<{
+    cached: boolean;
+    loading: boolean;
+  }>({ cached: false, loading: false });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -74,8 +91,24 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     }
   }, [paper]);
 
+  // Check PDF status when enabling PDF mode
+  useEffect(() => {
+    const checkPdfStatus = async () => {
+      if (paper && usePdfContent) {
+        try {
+          const status = await api.getPDFStatus(paper.paper_id);
+          setPdfStatus({ cached: status.is_cached, loading: false });
+        } catch (err) {
+          console.error("Error checking PDF status:", err);
+          setPdfStatus({ cached: false, loading: false });
+        }
+      }
+    };
+    checkPdfStatus();
+  }, [paper, usePdfContent]);
+
   // Convert messages to API format
-  const getConversationHistory = (): APIChatMessage[] => {
+  const getConversationHistory = () => {
     return messages.map((m) => ({
       role: m.role,
       content: m.content,
@@ -98,20 +131,46 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     setError(null);
 
     try {
-      const response = await api.askQuestion({
-        question: userMessage.content,
-        paper_id: mode === "paper" && paper ? paper.paper_id : undefined,
-        history: getConversationHistory(),
-        top_k: 5,
-      });
+      let assistantMessage: Message;
 
-      const assistantMessage: Message = {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        content: response.answer,
-        sources: response.citations,
-        timestamp: new Date(),
-      };
+      // Use PDF-enhanced Q&A if enabled and in paper mode
+      if (usePdfContent && mode === "paper" && paper) {
+        const response = await api.askQuestionWithPDF({
+          question: userMessage.content,
+          paper_id: paper.paper_id,
+          history: getConversationHistory(),
+          top_k: 5,
+        });
+
+        assistantMessage = {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: response.answer,
+          pdfSources: response.sources,
+          timestamp: new Date(),
+          usedPdf: true,
+        };
+
+        // Update cache status
+        setPdfStatus((prev) => ({ ...prev, cached: response.cached }));
+      } else {
+        // Regular Q&A
+        const response = await api.askQuestion({
+          question: userMessage.content,
+          paper_id: mode === "paper" && paper ? paper.paper_id : undefined,
+          history: getConversationHistory(),
+          top_k: 5,
+        });
+
+        assistantMessage = {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: response.answer,
+          sources: response.citations,
+          timestamp: new Date(),
+          usedPdf: false,
+        };
+      }
 
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
@@ -131,7 +190,7 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, messages, mode, paper]);
+  }, [input, isLoading, messages, mode, paper, usePdfContent]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -153,12 +212,19 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
 
   // Suggested questions
   const suggestedQuestions = paper
-    ? [
-        "What is the main contribution of this paper?",
-        "What methodology does this paper use?",
-        "What are the key results?",
-        "What are the limitations of this work?",
-      ]
+    ? usePdfContent
+      ? [
+          "What are the main experimental results?",
+          "Describe the methodology in detail.",
+          "What datasets were used in the experiments?",
+          "What are the ablation study findings?",
+        ]
+      : [
+          "What is the main contribution of this paper?",
+          "What methodology does this paper use?",
+          "What are the key results?",
+          "What are the limitations of this work?",
+        ]
     : [
         "What are the latest advances in transformer architectures?",
         "How does RLHF work in language models?",
@@ -201,26 +267,74 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
 
           {/* Mode Toggle */}
           {paper && (
-            <div className="flex gap-2 mt-2">
-              <Button
-                variant={mode === "paper" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setMode("paper")}
-                className="flex-1"
-              >
-                <FileText className="h-4 w-4 mr-2" />
-                This Paper
-              </Button>
-              <Button
-                variant={mode === "global" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setMode("global")}
-                className="flex-1"
-              >
-                <Globe className="h-4 w-4 mr-2" />
-                All Papers
-              </Button>
-            </div>
+            <>
+              <div className="flex gap-2 mt-2">
+                <Button
+                  variant={mode === "paper" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setMode("paper")}
+                  className="flex-1"
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  This Paper
+                </Button>
+                <Button
+                  variant={mode === "global" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setMode("global")}
+                  className="flex-1"
+                >
+                  <Globe className="h-4 w-4 mr-2" />
+                  All Papers
+                </Button>
+              </div>
+
+              {/* PDF Enhanced Toggle - Only show when in paper mode */}
+              {mode === "paper" && (
+                <div className="flex items-center justify-between mt-3 p-3 rounded-lg bg-muted/50 border">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 text-primary" />
+                    <div>
+                      <Label
+                        htmlFor="pdf-mode"
+                        className="text-sm font-medium cursor-pointer"
+                      >
+                        Use Full PDF Content
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Better answers using entire paper
+                      </p>
+                    </div>
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div className="flex items-center gap-2">
+                        {pdfStatus.cached && usePdfContent && (
+                          <Badge
+                            variant="outline"
+                            className="text-xs text-green-600 border-green-600"
+                          >
+                            Cached
+                          </Badge>
+                        )}
+                        <Switch
+                          id="pdf-mode"
+                          checked={usePdfContent}
+                          onCheckedChange={setUsePdfContent}
+                        />
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="left">
+                      <p className="max-w-[200px] text-xs">
+                        When enabled, the AI will download and analyze the full
+                        PDF for more detailed answers. First request may take
+                        longer.
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
+            </>
           )}
         </SheetHeader>
 
@@ -236,9 +350,19 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
               </h3>
               <p className="text-sm text-muted-foreground mb-6 max-w-[300px]">
                 {paper
-                  ? "I can answer questions about this paper's contributions, methodology, and results."
+                  ? usePdfContent
+                    ? "I can answer detailed questions using the full PDF content, including methodology, experiments, and results."
+                    : "I can answer questions about this paper's contributions, methodology, and results."
                   : "I can help you explore research topics and find answers across papers."}
               </p>
+
+              {/* PDF Mode Notice */}
+              {paper && usePdfContent && (
+                <div className="flex items-center gap-2 mb-4 p-2 rounded-lg bg-primary/10 text-primary text-xs">
+                  <BookOpen className="h-4 w-4" />
+                  <span>PDF mode enabled - more detailed answers</span>
+                </div>
+              )}
 
               {/* Suggested Questions */}
               <div className="flex flex-col gap-2 w-full max-w-[300px]">
@@ -306,11 +430,19 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                             : "bg-muted"
                         )}
                       >
+                        {/* PDF Badge */}
+                        {message.role === "assistant" && message.usedPdf && (
+                          <div className="flex items-center gap-1 mb-2 text-xs text-primary">
+                            <BookOpen className="h-3 w-3" />
+                            <span>Based on full PDF</span>
+                          </div>
+                        )}
+
                         <p className="whitespace-pre-wrap text-left">
                           {message.content}
                         </p>
 
-                        {/* Sources */}
+                        {/* Regular Sources */}
                         {message.sources && message.sources.length > 0 && (
                           <div className="mt-3 pt-3 border-t border-current/20">
                             <span className="text-xs opacity-70">Sources:</span>
@@ -324,6 +456,34 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                             ))}
                           </div>
                         )}
+
+                        {/* PDF Sources */}
+                        {message.pdfSources &&
+                          message.pdfSources.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-current/20">
+                              <span className="text-xs opacity-70">
+                                Referenced Sections:
+                              </span>
+                              {message.pdfSources
+                                .slice(0, 3)
+                                .map((source, i) => (
+                                  <div
+                                    key={i}
+                                    className="mt-1 text-xs opacity-70"
+                                  >
+                                    <span className="font-medium">
+                                      Page {source.page}:
+                                    </span>{" "}
+                                    {source.preview.slice(0, 100)}...
+                                  </div>
+                                ))}
+                              {message.pdfSources.length > 3 && (
+                                <div className="mt-1 text-xs opacity-50">
+                                  +{message.pdfSources.length - 3} more sections
+                                </div>
+                              )}
+                            </div>
+                          )}
                       </div>
 
                       {/* Copy Button for Assistant */}
@@ -362,7 +522,11 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                     <div className="flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       <span className="text-sm text-muted-foreground">
-                        Thinking...
+                        {usePdfContent && mode === "paper"
+                          ? pdfStatus.cached
+                            ? "Analyzing PDF content..."
+                            : "Downloading and processing PDF (this may take a moment)..."
+                          : "Thinking..."}
                       </span>
                     </div>
                   </div>
@@ -381,7 +545,9 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={
-                mode === "paper"
+                usePdfContent && mode === "paper"
+                  ? "Ask detailed questions about the paper..."
+                  : mode === "paper"
                   ? "Ask about this paper..."
                   : "Ask a research question..."
               }
@@ -392,10 +558,15 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
           <div className="flex items-center justify-between mt-2">
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="text-xs">
-                {mode === "paper" ? (
+                {usePdfContent && mode === "paper" ? (
+                  <>
+                    <BookOpen className="h-3 w-3 mr-1" />
+                    Full PDF
+                  </>
+                ) : mode === "paper" ? (
                   <>
                     <FileText className="h-3 w-3 mr-1" />
-                    Paper-specific
+                    Paper
                   </>
                 ) : (
                   <>

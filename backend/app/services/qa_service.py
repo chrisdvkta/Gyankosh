@@ -2,7 +2,7 @@ import torch
 import faiss
 import numpy as np
 from typing import List, Dict, Optional
-from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -10,9 +10,10 @@ from app.config import CHUNK_FAISS_INDEX, CHUNK_IDS_PATH
 from app.db.models import Paper, PaperChunk
 from app.services.embedding_service import EmbeddingService
 from app.services.reranker_service import RerankerService
+from app.services.pdf_service import pdf_service
 from app.schemas.qa import ChatMessage
 
-MODEL_NAME = "google/flan-t5-large"
+MODEL_NAME = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 
 
 class LocalQAModel:
@@ -24,22 +25,40 @@ class LocalQAModel:
     def load(cls):
         if cls._model is None:
             cls._device = "cuda" if torch.cuda.is_available() else "cpu"
-            print(f"Loading QA Model on {cls._device}...")
+            print(f"Loading QA Model ({MODEL_NAME}) on {cls._device}...")
 
-            cls._tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-            cls._model = AutoModelForSeq2SeqLM.from_pretrained(
+            cls._tokenizer = AutoTokenizer.from_pretrained(
                 MODEL_NAME,
-                dtype=torch.float16 if cls._device == "cuda" else torch.float32,
-                device_map="auto" if cls._device == "cuda" else None,
+                trust_remote_code=True,
             )
+            cls._tokenizer.pad_token = cls._tokenizer.eos_token
+
+            if cls._device == "cuda":
+                cls._model = AutoModelForCausalLM.from_pretrained(
+                    MODEL_NAME,
+                    dtype=torch.float16,
+                    device_map="auto",
+                    low_cpu_mem_usage=True,
+                    trust_remote_code=True,
+                )
+            else:
+                cls._model = AutoModelForCausalLM.from_pretrained(
+                    MODEL_NAME,
+                    dtype=torch.float32,
+                    trust_remote_code=True,
+                )
+
             cls._model.eval()
+
+            # Enable memory efficient attention if available
+            if cls._device == "cuda" and hasattr(cls._model.config, "use_cache"):
+                cls._model.config.use_cache = True
 
         return cls._tokenizer, cls._model, cls._device
 
 
 class QAService:
     def __init__(self):
-        # Load Chunk Index
         if not CHUNK_FAISS_INDEX.exists() or not CHUNK_IDS_PATH.exists():
             print(
                 f"WARNING: Chunk index or IDs not found at {CHUNK_FAISS_INDEX} / {CHUNK_IDS_PATH}"
@@ -148,37 +167,55 @@ class QAService:
 
         history_str = ""
         if history:
-            # Limit to last 4 messages to save context window, we have 6k
-            for msg in history[-4:]:
+            # Limit to last 3 exchanges (6 messages) to save context
+            for msg in history[-6:]:
                 role = "User" if msg.role == "user" else "Assistant"
                 history_str += f"{role}: {msg.content}\n"
 
-        prompt = f"""The following is a conversation between a User and an AI Assistant. The Assistant is helpful and uses the provided context to answer questions.
+        system_msg = f"""You are a helpful research assistant. Use the following research paper information to answer questions accurately and conversationally.
 
-Context:
-{context}
+Research Papers:
+{context}"""
 
-{history_str}User: {question}
-Assistant:"""
+        if history_str:
+            user_msg = f"""Previous conversation:
+{history_str}
+
+Question: {question}"""
+        else:
+            user_msg = question
+
+        prompt = f"""<|system|>
+{system_msg}</s>
+<|user|>
+{user_msg}</s>
+<|assistant|>
+"""
 
         inputs = self.tokenizer(
             prompt,
             return_tensors="pt",
             truncation=True,
-            max_length=2048,
+            max_length=1536,
         ).to(self.device)
 
         with torch.no_grad():
             outputs = self.model.generate(
                 **inputs,
                 max_new_tokens=256,
-                temperature=0.3,
+                min_new_tokens=30,
+                temperature=0.7,
                 do_sample=True,
-                repetition_penalty=1.2,
+                repetition_penalty=1.15,
                 top_p=0.9,
+                top_k=50,
+                pad_token_id=self.tokenizer.eos_token_id,
             )
 
-        answer_text = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
+        # Decode only the new tokens (skip the prompt)
+        answer_text = self.tokenizer.decode(
+            outputs[0][inputs.input_ids.shape[1] :], skip_special_tokens=True
+        )
 
         return {
             "answer": answer_text.strip(),
@@ -186,56 +223,233 @@ Assistant:"""
         }
 
     async def summarize(self, paper_id: str, db: AsyncSession):
-        # Fetch chunks
-        stmt = (
-            select(PaperChunk)
-            .where(PaperChunk.paper_id == paper_id)
-            .order_by(PaperChunk.id)
-        )
-        result = await db.execute(stmt)
-        chunks = result.scalars().all()
+        """
+        Generate a comprehensive summary using the full PDF content.
 
-        if not chunks:
-            return "Paper not found or has no content."
+        This uses the PDF service to extract the complete paper text,
+        which provides much better context than just the abstract.
+        """
+        try:
+            full_text = await pdf_service.get_paper_text(paper_id)
+        except Exception as e:
+            print(f"Failed to get PDF for {paper_id}, falling back to DB chunks: {e}")
+            stmt = (
+                select(PaperChunk)
+                .where(PaperChunk.paper_id == paper_id)
+                .order_by(PaperChunk.id)
+            )
+            result = await db.execute(stmt)
+            chunks = result.scalars().all()
 
-        # First 6000 chars (~1500 tokens)
+            if not chunks:
+                return "Paper not found or has no content."
 
-        text_content = ""
-        for chunk in chunks:
-            if len(text_content) + len(chunk.content) < 6000:
-                text_content += chunk.content + "\n"
-            else:
-                break
+            full_text = "\n".join([chunk.content for chunk in chunks])
 
-        prompt = f"""Provide a detailed and structured summary of the following academic paper content.
-Focus on:
-1. Main Contribution: What is the primary goal or innovation?
-2. Methodology: How did the authors achieve their results?
-3. Key Results: What were the main findings?
+        if not full_text or len(full_text) < 100:
+            return "Could not extract meaningful content from the paper."
 
-Content:
+        # Take first 8000 characters for comprehensive summary
+        # This captures intro, methodology, and results sections
+        text_content = full_text[:8000]
+
+        # TinyLlama chat format for summarization
+        system_msg = """You are an expert research assistant specializing in academic paper analysis. Provide clear, structured summaries of research papers."""
+
+        user_msg = f"""Summarize this academic paper in detail. Structure your response with these sections:
+
+1. **Main Contribution**: What is the paper's primary goal or innovation?
+2. **Methodology**: How did the authors approach the problem?
+3. **Key Results**: What were the main findings or outcomes?
+
+Paper Content:
 {text_content}
 
-Detailed Summary:"""
+Provide a detailed summary:"""
+
+        prompt = f"""<|system|>
+{system_msg}</s>
+<|user|>
+{user_msg}</s>
+<|assistant|>
+"""
 
         inputs = self.tokenizer(
             prompt,
             return_tensors="pt",
             truncation=True,
-            max_length=2048,
+            max_length=1536,
         ).to(self.device)
 
         with torch.no_grad():
             outputs = self.model.generate(
                 **inputs,
-                max_new_tokens=512,
-                min_length=150,
-                temperature=0.4,
+                max_new_tokens=400,
+                min_new_tokens=100,
+                temperature=0.7,
                 do_sample=True,
-                repetition_penalty=1.5,
+                repetition_penalty=1.2,
                 top_p=0.9,
-                length_penalty=1.0,
+                top_k=50,
+                pad_token_id=self.tokenizer.eos_token_id,
             )
 
-        summary = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        return summary
+        summary = self.tokenizer.decode(
+            outputs[0][inputs.input_ids.shape[1] :], skip_special_tokens=True
+        )
+        return summary.strip()
+
+    async def answer_with_pdf(
+        self,
+        question: str,
+        paper_id: str,
+        history: Optional[List[ChatMessage]] = None,
+        top_k: int = 5,
+    ):
+        """
+        Answer a question using the full PDF content of a paper.
+
+        This method:
+        1. Downloads and extracts text from the paper's PDF (cached)
+        2. Chunks the text into manageable pieces
+        3. Retrieves the most relevant chunks for the question
+        4. Generates an answer using the LLM
+
+        Args:
+            question: User's question
+            paper_id: arXiv paper ID
+            history: Conversation history
+            top_k: Number of chunks to use as context
+
+        Returns:
+            Dict with answer, sources, and metadata
+        """
+        was_cached = pdf_service.is_cached(paper_id)
+
+        try:
+            full_text = await pdf_service.get_paper_text(paper_id)
+        except Exception as e:
+            return {
+                "answer": f"Failed to retrieve PDF: {str(e)}",
+                "sources": [],
+                "paper_id": paper_id,
+                "cached": False,
+            }
+
+        if not full_text or len(full_text) < 100:
+            return {
+                "answer": "Could not extract meaningful text from the PDF.",
+                "sources": [],
+                "paper_id": paper_id,
+                "cached": was_cached,
+            }
+
+        # Chunk the text
+        chunks = pdf_service.chunk_text(full_text, chunk_size=1500, overlap=200)
+
+        if not chunks:
+            return {
+                "answer": "No content chunks could be created from the PDF.",
+                "sources": [],
+                "paper_id": paper_id,
+                "cached": was_cached,
+            }
+
+        # Get relevant chunks for the question
+        relevant_chunks = pdf_service.get_relevant_chunks(chunks, question, top_k=top_k)
+
+        # Build context from relevant chunks
+        context_parts = []
+        sources = []
+
+        for chunk in relevant_chunks:
+            # Limit each chunk to 800 characters to prevent context overflow
+            chunk_text = chunk["content"][:800]
+            context_parts.append(chunk_text)
+            sources.append(
+                {
+                    "page": chunk.get("page", "unknown"),
+                    "preview": chunk["content"][:150] + "..."
+                    if len(chunk["content"]) > 150
+                    else chunk["content"],
+                }
+            )
+
+        context = "\n\n".join(context_parts)
+
+        # Build conversation history
+        history_str = ""
+        if history:
+            # Keep last 3 exchanges for context
+            for msg in history[-6:]:
+                role = "User" if msg.role == "user" else "Assistant"
+                history_str += f"{role}: {msg.content}\n"
+
+        system_msg = f"""You are a helpful research assistant. Use the following excerpts from an academic paper to answer questions accurately and conversationally.
+
+Paper Content:
+{context}"""
+
+        if history_str:
+            user_msg = f"""Previous conversation:
+{history_str}
+
+Question: {question}"""
+        else:
+            user_msg = question
+
+        prompt = f"""<|system|>
+{system_msg}</s>
+<|user|>
+{user_msg}</s>
+<|assistant|>
+"""
+
+        # Generate answer
+        inputs = self.tokenizer(
+            prompt,
+            return_tensors="pt",
+            truncation=True,
+            max_length=1536,
+        ).to(self.device)
+
+        with torch.no_grad():
+            outputs = self.model.generate(
+                **inputs,
+                max_new_tokens=256,
+                min_new_tokens=30,
+                temperature=0.7,
+                do_sample=True,
+                repetition_penalty=1.15,
+                top_p=0.9,
+                top_k=50,
+                pad_token_id=self.tokenizer.eos_token_id,
+            )
+
+        # Decode only the new tokens (skip the prompt)
+        answer_text = self.tokenizer.decode(
+            outputs[0][inputs.input_ids.shape[1] :], skip_special_tokens=True
+        )
+
+        return {
+            "answer": answer_text.strip(),
+            "sources": sources,
+            "paper_id": paper_id,
+            "cached": was_cached,
+        }
+
+    def get_pdf_status(self, paper_id: str) -> Dict:
+        """Check if a paper's PDF has been processed and cached."""
+        is_cached = pdf_service.is_cached(paper_id)
+        text_length = None
+
+        if is_cached:
+            cached_text = pdf_service._load_from_cache(paper_id)
+            if cached_text:
+                text_length = len(cached_text)
+
+        return {
+            "paper_id": paper_id,
+            "is_cached": is_cached,
+            "text_length": text_length,
+        }

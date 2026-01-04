@@ -19,6 +19,8 @@ import {
   Loader2,
   ChevronRight,
   Sparkles,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +50,8 @@ export default function PaperDetailPage() {
   const [copied, setCopied] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [pdfFullscreen, setPdfFullscreen] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(true);
 
   useEffect(() => {
     const fetchPaper = async () => {
@@ -109,7 +113,11 @@ export default function PaperDetailPage() {
   };
 
   const getArxivUrl = (paperId: string) => `https://arxiv.org/abs/${paperId}`;
-  const getPdfUrl = (paperId: string) => `https://arxiv.org/pdf/${paperId}.pdf`;
+  // Remove version suffix for PDF URL (e.g., 2512.16280v2 -> 2512.16280)
+  const getPdfUrl = (paperId: string) => {
+    const baseId = paperId.replace(/v\d+$/, "");
+    return `https://arxiv.org/pdf/${baseId}`;
+  };
 
   if (isLoading) {
     return (
@@ -174,6 +182,8 @@ export default function PaperDetailPage() {
     : paper.primary_category
     ? [paper.primary_category]
     : [];
+
+  const pdfUrl = getPdfUrl(paper.paper_id);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -255,11 +265,7 @@ export default function PaperDetailPage() {
               {/* Action Buttons */}
               <div className="flex flex-wrap gap-3">
                 <Button asChild>
-                  <a
-                    href={getPdfUrl(paper.paper_id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
+                  <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
                     <Download className="h-4 w-4 mr-2" />
                     Download PDF
                   </a>
@@ -294,6 +300,10 @@ export default function PaperDetailPage() {
             <Tabs defaultValue="abstract" className="w-full">
               <TabsList className="mb-6">
                 <TabsTrigger value="abstract">Abstract</TabsTrigger>
+                <TabsTrigger value="pdf">
+                  <FileText className="h-4 w-4 mr-2" />
+                  PDF
+                </TabsTrigger>
                 <TabsTrigger value="qa">Q&A</TabsTrigger>
               </TabsList>
 
@@ -314,6 +324,112 @@ export default function PaperDetailPage() {
                   <Sparkles className="h-4 w-4 mr-2" />
                   Generate AI Summary
                 </Button>
+              </TabsContent>
+
+              <TabsContent value="pdf" className="space-y-4">
+                {/* PDF Viewer Controls */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">
+                      <FileText className="h-3 w-3 mr-1" />
+                      PDF Viewer
+                    </Badge>
+                    {pdfLoading && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading PDF...
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPdfFullscreen(!pdfFullscreen)}
+                    >
+                      {pdfFullscreen ? (
+                        <>
+                          <Minimize2 className="h-4 w-4 mr-2" />
+                          Exit Fullscreen
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="h-4 w-4 mr-2" />
+                          Fullscreen
+                        </>
+                      )}
+                    </Button>
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={pdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Open in New Tab
+                      </a>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* PDF Embed */}
+                <Card
+                  className={`overflow-hidden transition-all duration-300 ${
+                    pdfFullscreen
+                      ? "fixed inset-4 z-50 m-0 rounded-lg"
+                      : "relative"
+                  }`}
+                >
+                  {pdfFullscreen && (
+                    <div className="absolute top-4 right-4 z-10">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPdfFullscreen(false)}
+                      >
+                        <Minimize2 className="h-4 w-4 mr-2" />
+                        Exit Fullscreen
+                      </Button>
+                    </div>
+                  )}
+                  <div
+                    className={`relative ${
+                      pdfFullscreen ? "h-full" : "h-[800px]"
+                    }`}
+                  >
+                    {/* Loading overlay */}
+                    {pdfLoading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
+                        <div className="flex flex-col items-center gap-4">
+                          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                          <p className="text-sm text-muted-foreground">
+                            Loading PDF from arXiv...
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    <iframe
+                      src={pdfUrl}
+                      className="w-full h-full border-0"
+                      title={`PDF: ${paper.title}`}
+                      onLoad={() => setPdfLoading(false)}
+                    />
+                  </div>
+                </Card>
+
+                {/* Fallback notice */}
+                <p className="text-sm text-muted-foreground text-center">
+                  If the PDF doesn't load, you can{" "}
+                  <a
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    open it directly on arXiv
+                  </a>
+                  .
+                </p>
               </TabsContent>
 
               <TabsContent value="qa" className="space-y-6">
@@ -429,8 +545,50 @@ export default function PaperDetailPage() {
               </CardContent>
             </Card>
           </motion.div>
+
+          {/* PDF Quick Access */}
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.3 }}
+          >
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-primary" />
+                  Quick Access
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button variant="outline" size="sm" className="w-full" asChild>
+                  <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
+                    <Download className="h-4 w-4 mr-2" />
+                    Download PDF
+                  </a>
+                </Button>
+                <Button variant="outline" size="sm" className="w-full" asChild>
+                  <a
+                    href={getArxivUrl(paper.paper_id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    View on arXiv
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
         </aside>
       </div>
+
+      {/* Fullscreen PDF overlay background */}
+      {pdfFullscreen && (
+        <div
+          className="fixed inset-0 bg-background/80 backdrop-blur-sm z-40"
+          onClick={() => setPdfFullscreen(false)}
+        />
+      )}
 
       {/* Modals */}
       <ChatDrawer open={chatOpen} onOpenChange={setChatOpen} paper={paper} />

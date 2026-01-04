@@ -54,7 +54,6 @@ export function SummaryModal({ paper, open, onOpenChange }: SummaryModalProps) {
       results: "",
     };
 
-    // Look for section markers (case-insensitive)
     const lowerText = text.toLowerCase();
     const contributionMatch = lowerText.match(
       /(?:contribution|key contribution|main contribution)[:\s]*(.+?)(?=(?:methodology|method|approach|results|conclusion)|$)/
@@ -116,7 +115,7 @@ export function SummaryModal({ paper, open, onOpenChange }: SummaryModalProps) {
     setError(null);
 
     try {
-      const response = await api.summarize(paper.paper_id);
+      const response = await api.summarize({ paper_id: paper.paper_id });
       setRawSummary(response.summary);
       setParsedSummary(parseSummary(response.summary));
     } catch (err) {

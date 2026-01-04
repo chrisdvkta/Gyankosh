@@ -16,3 +16,9 @@ class EmbeddingService:
     def encode(cls, text: str):
         model = cls.get_model()
         return model.encode([text], normalize_embeddings=True)
+
+    @classmethod
+    def encode_batch(cls, texts: list[str]):
+        """Encode a batch of texts into embeddings."""
+        model = cls.get_model()
+        return model.encode(texts, normalize_embeddings=True)

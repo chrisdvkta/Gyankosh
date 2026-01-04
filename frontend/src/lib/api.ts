@@ -57,10 +57,17 @@ export interface QARequest {
   global_search?: boolean;
   paper_id?: string;
   history?: Array<{ role: string; content: string }>;
+  top_k?: number;
+}
+
+export interface Citation {
+  paper_id: string;
+  title: string;
 }
 
 export interface QAResponse {
   answer: string;
+  citations?: Citation[];
   sources?: Array<{
     paper_id: string;
     title: string;
@@ -74,6 +81,32 @@ export interface SummarizeRequest {
 
 export interface SummarizeResponse {
   summary: string;
+}
+
+// PDF-Enhanced Q&A Types
+export interface PDFQARequest {
+  question: string;
+  paper_id: string;
+  history?: Array<{ role: string; content: string }>;
+  top_k?: number;
+}
+
+export interface PDFChunkSource {
+  page: string;
+  preview: string;
+}
+
+export interface PDFQAResponse {
+  answer: string;
+  sources: PDFChunkSource[];
+  paper_id: string;
+  cached: boolean;
+}
+
+export interface PDFStatusResponse {
+  paper_id: string;
+  is_cached: boolean;
+  text_length?: number;
 }
 
 class APIClient {
@@ -140,6 +173,22 @@ class APIClient {
   // Health check
   async healthCheck(): Promise<{ status: string }> {
     return this.request<{ status: string }>("/health");
+  }
+
+  // Ask a question using full PDF content
+  async askQuestionWithPDF(params: PDFQARequest): Promise<PDFQAResponse> {
+    return this.request<PDFQAResponse>("/qa/pdf", {
+      method: "POST",
+      body: JSON.stringify(params),
+    });
+  }
+
+  // Check PDF processing status
+  async getPDFStatus(paperId: string): Promise<PDFStatusResponse> {
+    return this.request<PDFStatusResponse>("/qa/pdf/status", {
+      method: "POST",
+      body: JSON.stringify({ paper_id: paperId }),
+    });
   }
 }
 
