@@ -109,6 +109,77 @@ export interface PDFStatusResponse {
   text_length?: number;
 }
 
+export interface RelatedPaper {
+  paper_id: string;
+  title: string;
+  abstract: string;
+  published?: string | null;
+  primary_category?: string | null;
+  similarity_score: number;
+}
+
+export interface SavedPaper {
+  id: number;
+  paper_id: string;
+  saved_at: string;
+  title: string;
+  abstract: string;
+  published?: string | null;
+  primary_category?: string | null;
+}
+
+export interface SavedPaperStatus {
+  paper_id: string;
+  is_saved: boolean;
+}
+
+// Chat types
+export interface ChatMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  metadata?: string | null;
+  created_at: string;
+}
+
+export interface ChatSession {
+  id: string;
+  paper_id?: string | null;
+  title?: string | null;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+}
+
+export interface ChatSessionWithMessages extends Omit<ChatSession, "message_count"> {
+  messages: ChatMessage[];
+}
+
+export interface CreateSessionRequest {
+  paper_id?: string | null;
+  title?: string | null;
+}
+
+export interface AddMessageRequest {
+  role: "user" | "assistant";
+  content: string;
+  metadata?: string | null;
+}
+
+// Topic types
+export interface Topic {
+  id: string;
+  name: string;
+  keywords: string[];
+  paperCount: number;
+  trend: "up" | "down" | "stable";
+}
+
+export interface TopicsListResponse {
+  topics: Topic[];
+  total: number;
+}
+
 class APIClient {
   private baseUrl: string;
 
@@ -116,20 +187,48 @@ class APIClient {
     this.baseUrl = baseUrl;
   }
 
+  private getAuthToken(): string | null {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem("auth_token");
+  }
+
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    requiresAuth: boolean = false
   ): Promise<T> {
     const url = `${this.baseUrl}${endpoint}`;
+    const token = this.getAuthToken();
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(options.headers as Record<string, string>),
+    };
+
+    // Add auth header if token exists
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    } else if (requiresAuth) {
+      throw new Error("Authentication required");
+    }
+
     const config: RequestInit = {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
+      headers,
     };
 
     const response = await fetch(url, config);
+
+    // Handle 401 Unauthorized
+    if (response.status === 401) {
+      // Clear invalid token
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("auth_token");
+        localStorage.removeItem("auth_user");
+        window.dispatchEvent(new Event("auth-logout"));
+      }
+      throw new Error("Session expired. Please log in again.");
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
@@ -189,6 +288,99 @@ class APIClient {
       method: "POST",
       body: JSON.stringify({ paper_id: paperId }),
     });
+  }
+
+  // Get related papers
+  async getRelatedPapers(paperId: string, topK: number = 5): Promise<RelatedPaper[]> {
+    return this.request<RelatedPaper[]>(`/papers/${paperId}/related?top_k=${topK}`);
+  }
+
+  // Saved papers (requires auth)
+  async getSavedPapers(): Promise<SavedPaper[]> {
+    return this.request<SavedPaper[]>("/user/papers", {}, true);
+  }
+
+  async savePaper(paperId: string): Promise<SavedPaperStatus> {
+    return this.request<SavedPaperStatus>(
+      "/user/papers",
+      {
+        method: "POST",
+        body: JSON.stringify({ paper_id: paperId }),
+      },
+      true
+    );
+  }
+
+  async unsavePaper(paperId: string): Promise<SavedPaperStatus> {
+    return this.request<SavedPaperStatus>(
+      `/user/papers/${paperId}`,
+      { method: "DELETE" },
+      true
+    );
+  }
+
+  async getPaperSavedStatus(paperId: string): Promise<SavedPaperStatus> {
+    return this.request<SavedPaperStatus>(
+      `/user/papers/${paperId}/status`,
+      {},
+      true
+    );
+  }
+
+  // Chat sessions (requires auth)
+  async getChatSessions(): Promise<ChatSession[]> {
+    return this.request<ChatSession[]>("/chat/sessions", {}, true);
+  }
+
+  async createChatSession(params: CreateSessionRequest): Promise<ChatSession> {
+    return this.request<ChatSession>(
+      "/chat/sessions",
+      {
+        method: "POST",
+        body: JSON.stringify(params),
+      },
+      true
+    );
+  }
+
+  async getChatSession(sessionId: string): Promise<ChatSessionWithMessages> {
+    return this.request<ChatSessionWithMessages>(
+      `/chat/sessions/${sessionId}`,
+      {},
+      true
+    );
+  }
+
+  async deleteChatSession(sessionId: string): Promise<{ status: string }> {
+    return this.request<{ status: string }>(
+      `/chat/sessions/${sessionId}`,
+      { method: "DELETE" },
+      true
+    );
+  }
+
+  async addChatMessage(
+    sessionId: string,
+    params: AddMessageRequest
+  ): Promise<ChatMessage> {
+    return this.request<ChatMessage>(
+      `/chat/sessions/${sessionId}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify(params),
+      },
+      true
+    );
+  }
+
+  // Topics
+  async getTopics(refresh: boolean = false): Promise<TopicsListResponse> {
+    const query = refresh ? "?refresh=true" : "";
+    return this.request<TopicsListResponse>(`/topics${query}`);
+  }
+
+  async getTopic(topicId: string): Promise<Topic> {
+    return this.request<Topic>(`/topics/${topicId}`);
   }
 }
 

@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { useState } from "react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/contexts/AuthContext";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -21,22 +22,24 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider
-        attribute="class"
-        defaultTheme="dark"
-        enableSystem
-        disableTransitionOnChange={false}
-      >
-        <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-        <Toaster
-          position="bottom-right"
-          richColors
-          theme="system"
-          toastOptions={{
-            className: "glass",
-          }}
-        />
-      </ThemeProvider>
+      <AuthProvider>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          enableSystem
+          disableTransitionOnChange={false}
+        >
+          <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+          <Toaster
+            position="bottom-right"
+            richColors
+            theme="system"
+            toastOptions={{
+              className: "glass",
+            }}
+          />
+        </ThemeProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

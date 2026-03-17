@@ -13,9 +13,10 @@ import {
   Copy,
   Check,
   Sparkles,
-  FileType,
-  AlertCircle,
   BookOpen,
+  History,
+  Plus,
+  ChevronLeft,
 } from "lucide-react";
 import {
   Sheet,
@@ -35,7 +36,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { api, type Paper, type PDFChunkSource } from "@/lib/api";
+import {
+  api,
+  type Paper,
+  type PDFChunkSource,
+  type ChatSession,
+  type ChatMessage as APIChatMessage,
+} from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Message {
   id: string;
@@ -50,10 +58,11 @@ interface Message {
 interface ChatDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  paper?: Paper; // If provided, chat is paper-specific
+  paper?: Paper;
 }
 
 export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
+  const { user, isAuthenticated } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -69,6 +78,12 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Chat session state (for authenticated users)
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [loadingSessions, setLoadingSessions] = useState(false);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -91,6 +106,13 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     }
   }, [paper]);
 
+  // Load sessions when authenticated and drawer opens
+  useEffect(() => {
+    if (open && isAuthenticated) {
+      loadSessions();
+    }
+  }, [open, isAuthenticated]);
+
   // Check PDF status when enabling PDF mode
   useEffect(() => {
     const checkPdfStatus = async () => {
@@ -106,6 +128,62 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     };
     checkPdfStatus();
   }, [paper, usePdfContent]);
+
+  const loadSessions = async () => {
+    if (!isAuthenticated) return;
+    setLoadingSessions(true);
+    try {
+      const loadedSessions = await api.getChatSessions();
+      // Filter sessions for current paper if in paper mode
+      const filteredSessions = paper
+        ? loadedSessions.filter((s) => s.paper_id === paper.paper_id)
+        : loadedSessions.filter((s) => !s.paper_id);
+      setSessions(filteredSessions);
+    } catch (err) {
+      console.error("Error loading sessions:", err);
+    } finally {
+      setLoadingSessions(false);
+    }
+  };
+
+  const loadSession = async (sessionId: string) => {
+    try {
+      const session = await api.getChatSession(sessionId);
+      setCurrentSessionId(sessionId);
+      setMessages(
+        session.messages.map((msg) => ({
+          id: String(msg.id),
+          role: msg.role,
+          content: msg.content,
+          timestamp: new Date(msg.created_at),
+          // Parse metadata for sources if present
+          ...(msg.metadata ? JSON.parse(msg.metadata) : {}),
+        }))
+      );
+      setShowHistory(false);
+    } catch (err) {
+      console.error("Error loading session:", err);
+    }
+  };
+
+  const startNewSession = () => {
+    setCurrentSessionId(null);
+    setMessages([]);
+    setShowHistory(false);
+    setError(null);
+  };
+
+  const deleteSession = async (sessionId: string) => {
+    try {
+      await api.deleteChatSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (currentSessionId === sessionId) {
+        startNewSession();
+      }
+    } catch (err) {
+      console.error("Error deleting session:", err);
+    }
+  };
 
   // Convert messages to API format
   const getConversationHistory = () => {
@@ -130,8 +208,36 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     setIsLoading(true);
     setError(null);
 
+    // Create session if authenticated and no current session
+    let sessionId = currentSessionId;
+    if (isAuthenticated && !sessionId) {
+      try {
+        const newSession = await api.createChatSession({
+          paper_id: paper?.paper_id || null,
+          title: null, // Will be set from first message
+        });
+        sessionId = newSession.id;
+        setCurrentSessionId(sessionId);
+      } catch (err) {
+        console.error("Error creating session:", err);
+      }
+    }
+
+    // Save user message if authenticated
+    if (isAuthenticated && sessionId) {
+      try {
+        await api.addChatMessage(sessionId, {
+          role: "user",
+          content: userMessage.content,
+        });
+      } catch (err) {
+        console.error("Error saving user message:", err);
+      }
+    }
+
     try {
       let assistantMessage: Message;
+      let metadata: Record<string, unknown> = {};
 
       // Use PDF-enhanced Q&A if enabled and in paper mode
       if (usePdfContent && mode === "paper" && paper) {
@@ -151,7 +257,7 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
           usedPdf: true,
         };
 
-        // Update cache status
+        metadata = { pdfSources: response.sources, usedPdf: true };
         setPdfStatus((prev) => ({ ...prev, cached: response.cached }));
       } else {
         // Regular Q&A
@@ -170,9 +276,24 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
           timestamp: new Date(),
           usedPdf: false,
         };
+
+        metadata = { sources: response.citations };
       }
 
       setMessages((prev) => [...prev, assistantMessage]);
+
+      // Save assistant message if authenticated
+      if (isAuthenticated && sessionId) {
+        try {
+          await api.addChatMessage(sessionId, {
+            role: "assistant",
+            content: assistantMessage.content,
+            metadata: JSON.stringify(metadata),
+          });
+        } catch (err) {
+          console.error("Error saving assistant message:", err);
+        }
+      }
     } catch (err) {
       console.error("Error sending message:", err);
       const errorMessage =
@@ -190,7 +311,7 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, messages, mode, paper, usePdfContent]);
+  }, [input, isLoading, messages, mode, paper, usePdfContent, isAuthenticated, currentSessionId]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -200,8 +321,12 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
   };
 
   const clearConversation = () => {
-    setMessages([]);
-    setError(null);
+    if (currentSessionId && isAuthenticated) {
+      deleteSession(currentSessionId);
+    } else {
+      setMessages([]);
+      setError(null);
+    }
   };
 
   const copyMessage = async (content: string, id: string) => {
@@ -231,6 +356,90 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
         "What are the key challenges in federated learning?",
       ];
 
+  // History view
+  if (showHistory) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="right"
+          className="w-full sm:w-[540px] p-0 flex flex-col"
+        >
+          <SheetHeader className="px-4 py-3 border-b">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowHistory(false)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <SheetTitle>Conversation History</SheetTitle>
+            </div>
+          </SheetHeader>
+
+          <ScrollArea className="flex-1 px-4 py-4">
+            {loadingSessions ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : sessions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <History className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p>No saved conversations</p>
+                <p className="text-sm mt-1">
+                  Your conversations will appear here
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {sessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className={cn(
+                      "p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors",
+                      currentSessionId === session.id && "bg-muted border-primary"
+                    )}
+                    onClick={() => loadSession(session.id)}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium truncate">
+                          {session.title || "Untitled conversation"}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {session.message_count} messages •{" "}
+                          {new Date(session.updated_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteSession(session.id);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </ScrollArea>
+
+          <div className="p-4 border-t">
+            <Button className="w-full" onClick={startNewSession}>
+              <Plus className="h-4 w-4 mr-2" />
+              New Conversation
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -255,14 +464,38 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                 )}
               </div>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={clearConversation}
-              disabled={messages.length === 0}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              {isAuthenticated && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        loadSessions();
+                        setShowHistory(true);
+                      }}
+                    >
+                      <History className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>View history</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={clearConversation}
+                    disabled={messages.length === 0}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Clear conversation</TooltipContent>
+              </Tooltip>
+            </div>
           </div>
 
           {/* Mode Toggle */}
@@ -355,6 +588,14 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                     : "I can answer questions about this paper's contributions, methodology, and results."
                   : "I can help you explore research topics and find answers across papers."}
               </p>
+
+              {/* Auth notice */}
+              {!isAuthenticated && (
+                <div className="flex items-center gap-2 mb-4 p-2 rounded-lg bg-muted text-muted-foreground text-xs">
+                  <History className="h-4 w-4" />
+                  <span>Sign in to save conversations</span>
+                </div>
+              )}
 
               {/* PDF Mode Notice */}
               {paper && usePdfContent && (
@@ -575,6 +816,11 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
                   </>
                 )}
               </Badge>
+              {isAuthenticated && currentSessionId && (
+                <Badge variant="secondary" className="text-xs">
+                  Saving
+                </Badge>
+              )}
             </div>
             <Button
               onClick={handleSend}

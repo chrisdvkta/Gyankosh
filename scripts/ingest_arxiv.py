@@ -4,16 +4,17 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
+
 import yaml
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Add project root to path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
-from backend.app.db.session import AsyncSessionLocal
 from backend.app.db.models import Paper
+from backend.app.db.session import AsyncSessionLocal
 
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
 

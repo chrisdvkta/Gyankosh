@@ -30,7 +30,8 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChatDrawer } from "@/components/chat/ChatDrawer";
 import { SummaryModal } from "@/components/paper/SummaryModal";
-import { api, type Paper } from "@/lib/api";
+import { BookmarkButton } from "@/components/paper/BookmarkButton";
+import { api, type Paper, type RelatedPaper } from "@/lib/api";
 
 // Quick questions for Q&A
 const quickQuestions = [
@@ -52,6 +53,8 @@ export default function PaperDetailPage() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [pdfFullscreen, setPdfFullscreen] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);
+  const [relatedPapers, setRelatedPapers] = useState<RelatedPaper[]>([]);
+  const [relatedLoading, setRelatedLoading] = useState(false);
 
   useEffect(() => {
     const fetchPaper = async () => {
@@ -76,6 +79,25 @@ export default function PaperDetailPage() {
     };
 
     fetchPaper();
+  }, [id]);
+
+  // Fetch related papers
+  useEffect(() => {
+    const fetchRelatedPapers = async () => {
+      if (!id) return;
+
+      setRelatedLoading(true);
+      try {
+        const related = await api.getRelatedPapers(id, 5);
+        setRelatedPapers(related);
+      } catch (err) {
+        console.error("Error fetching related papers:", err);
+      } finally {
+        setRelatedLoading(false);
+      }
+    };
+
+    fetchRelatedPapers();
   }, [id]);
 
   const copyBibTeX = async () => {
@@ -293,6 +315,11 @@ export default function PaperDetailPage() {
                     arXiv
                   </a>
                 </Button>
+                <BookmarkButton
+                  paperId={paper.paper_id}
+                  variant="outline"
+                  showText
+                />
               </div>
             </header>
 
@@ -576,6 +603,58 @@ export default function PaperDetailPage() {
                     View on arXiv
                   </a>
                 </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Related Papers */}
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.4 }}
+          >
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Related Papers</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {relatedLoading ? (
+                  <div className="space-y-3">
+                    {[1, 2, 3].map((i) => (
+                      <Skeleton key={i} className="h-12 w-full" />
+                    ))}
+                  </div>
+                ) : relatedPapers.length > 0 ? (
+                  <div className="space-y-3">
+                    {relatedPapers.map((related) => (
+                      <Link
+                        key={related.paper_id}
+                        href={`/paper/${related.paper_id}`}
+                        className="block group"
+                      >
+                        <div className="p-2 rounded-md hover:bg-muted transition-colors">
+                          <p className="text-sm font-medium line-clamp-2 group-hover:text-primary transition-colors">
+                            {related.title}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1">
+                            {related.primary_category && (
+                              <Badge variant="outline" className="text-xs">
+                                {related.primary_category}
+                              </Badge>
+                            )}
+                            <span className="text-xs text-muted-foreground">
+                              {Math.round(related.similarity_score * 100)}% match
+                            </span>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No related papers found.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </motion.div>

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import health, papers, qa, search
+from app.api import auth, chat, health, papers, qa, search, topics, user
 
 app = FastAPI(
     title="AI CS Research Platform API",
@@ -16,10 +16,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(health.router)
 app.include_router(papers.router, tags=["papers"])
 app.include_router(qa.router)
 app.include_router(search.router, tags=["search"])
+app.include_router(user.router)
+app.include_router(chat.router)
+app.include_router(topics.router)
 
 
 @app.get("/")

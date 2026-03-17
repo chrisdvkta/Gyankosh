@@ -4,10 +4,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { motion } from "framer-motion";
-import { Atom, Sun, Moon, Search, User, Menu, X } from "lucide-react";
+import { Atom, Sun, Moon, Search, User, Menu, X, LogOut, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { AuthModal } from "@/components/auth/AuthModal";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -18,9 +27,11 @@ const navLinks = [
 export function Header() {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
+  const { user, isAuthenticated, logout } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -124,10 +135,48 @@ export function Header() {
               )}
             </Button>
 
-            {/* User Account (Placeholder) */}
-            <Button variant="ghost" size="icon" className="hidden sm:flex">
-              <User className="h-5 w-5" />
-            </Button>
+            {/* User Account */}
+            {isAuthenticated ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="hidden sm:flex">
+                    <User className="h-5 w-5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <div className="px-2 py-1.5 text-sm">
+                    <p className="font-medium">{user?.name || "User"}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {user?.email}
+                    </p>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/saved" className="cursor-pointer">
+                      <Bookmark className="mr-2 h-4 w-4" />
+                      Saved Papers
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={logout}
+                    className="text-red-500 focus:text-red-500 cursor-pointer"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="hidden sm:flex"
+                onClick={() => setAuthModalOpen(true)}
+              >
+                <User className="h-5 w-5" />
+              </Button>
+            )}
 
             {/* Mobile Menu Toggle */}
             <Button
@@ -175,8 +224,43 @@ export function Header() {
               </Link>
             );
           })}
+
+          {/* Mobile auth buttons */}
+          {isAuthenticated ? (
+            <>
+              <Link
+                href="/saved"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="px-4 py-3 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted"
+              >
+                Saved Papers
+              </Link>
+              <button
+                onClick={() => {
+                  logout();
+                  setIsMobileMenuOpen(false);
+                }}
+                className="px-4 py-3 rounded-lg text-sm font-medium text-red-500 hover:bg-muted text-left"
+              >
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => {
+                setAuthModalOpen(true);
+                setIsMobileMenuOpen(false);
+              }}
+              className="px-4 py-3 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted text-left"
+            >
+              Sign In
+            </button>
+          )}
         </nav>
       </motion.div>
+
+      {/* Auth Modal */}
+      <AuthModal open={authModalOpen} onOpenChange={setAuthModalOpen} />
     </header>
   );
 }
