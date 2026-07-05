@@ -1,18 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
-import { motion } from "framer-motion";
-import {
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Search,
-  FileText,
-  ArrowRight,
-  Loader2,
-  RefreshCw,
-} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -20,10 +9,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Topic } from "@/lib/api";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  FileText,
+  Loader2,
+  Minus,
+  RefreshCw,
+  Search,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 
 function TopicCard({ topic }: { topic: Topic }) {
   const getTrendIcon = () => {
@@ -97,7 +97,7 @@ function TopicCard({ topic }: { topic: Topic }) {
 
           {/* View Papers Link */}
           <Link
-            href={`/search?q=${encodeURIComponent(topic.name)}`}
+            href={`/topics/${encodeURIComponent(topic.id)}`}
             className="block"
           >
             <Button
@@ -112,6 +112,36 @@ function TopicCard({ topic }: { topic: Topic }) {
       </Card>
     </motion.div>
   );
+}
+
+function dedupeTopicsByName(topics: Topic[]): Topic[] {
+  const merged = new Map<string, Topic & { _order: number }>();
+
+  topics.forEach((topic, index) => {
+    const key = topic.name.trim().toLowerCase();
+    const existing = merged.get(key);
+
+    if (!existing) {
+      merged.set(key, { ...topic, _order: index });
+      return;
+    }
+
+    merged.set(key, {
+      ...existing,
+      keywords: Array.from(new Set([...existing.keywords, ...topic.keywords])),
+      paperCount: existing.paperCount + topic.paperCount,
+      trend:
+        existing.paperCount >= topic.paperCount ? existing.trend : topic.trend,
+    });
+  });
+
+  return Array.from(merged.values())
+    .sort((a, b) => b.paperCount - a.paperCount)
+    .map((topic) => {
+      const { _order, ...topicData } = topic;
+      void _order;
+      return topicData;
+    });
 }
 
 function TopicCardSkeleton() {
@@ -152,7 +182,7 @@ export default function TopicsPage() {
 
     try {
       const response = await api.getTopics(refresh);
-      setTopics(response.topics);
+      setTopics(dedupeTopicsByName(response.topics));
     } catch (err) {
       console.error("Error fetching topics:", err);
       setError("Failed to load topics. Please try again.");
@@ -313,7 +343,7 @@ export default function TopicsPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
       >
-        <Card className="bg-gradient-to-r from-primary/5 to-secondary/5">
+        {/* <Card className="bg-gradient-to-r from-primary/5 to-secondary/5">
           <CardContent className="flex flex-col md:flex-row items-center justify-between gap-6 py-8">
             <div>
               <Badge variant="secondary" className="mb-2">
@@ -332,7 +362,7 @@ export default function TopicsPage() {
               </div>
             </div>
           </CardContent>
-        </Card>
+        </Card> */}
       </motion.div>
     </div>
   );

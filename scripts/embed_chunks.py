@@ -1,12 +1,12 @@
 import asyncio
 import sys
-import numpy as np
 from pathlib import Path
+
+import numpy as np
+from sentence_transformers import SentenceTransformer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
-from sentence_transformers import SentenceTransformer
 
-# Add project root to path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 

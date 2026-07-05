@@ -3,15 +3,15 @@ Topic Clustering Service - Discover research topics using embedding clustering.
 """
 
 import json
+from collections import Counter
+from pathlib import Path
+from typing import Dict, List, Optional
+
 import faiss
 import numpy as np
-from pathlib import Path
-from typing import List, Dict, Optional
-from collections import Counter
+from app.config import DATA_DIR, FAISS_INDEX, IDS_PATH
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
-
-from app.config import FAISS_INDEX, IDS_PATH, DATA_DIR
 
 
 class TopicService:
@@ -49,7 +49,17 @@ class TopicService:
         if cls._cache_path.exists():
             try:
                 with open(cls._cache_path, "r") as f:
-                    cls._topics_cache = json.load(f)
+                    cached_topics = json.load(f)
+
+                normalized_topics = cls._normalize_topics(cached_topics)
+                if cls._cache_is_truncated(normalized_topics):
+                    print(
+                        "TopicService: Cached topics were truncated; regenerating topics"
+                    )
+                    cls._topics_cache = None
+                    return
+
+                cls._topics_cache = normalized_topics
                 print(f"TopicService: Loaded {len(cls._topics_cache)} cached topics")
             except Exception as e:
                 print(f"TopicService: Failed to load cache: {e}")
@@ -58,6 +68,7 @@ class TopicService:
     def _save_cache(self, topics: List[Dict]):
         """Save topics to cache."""
         try:
+            topics = self._normalize_topics(topics)
             with open(self._cache_path, "w") as f:
                 json.dump(topics, f)
             self._topics_cache = topics
@@ -96,7 +107,9 @@ class TopicService:
         if self._index is None or self._paper_ids is None:
             return self._get_fallback_topics()
 
-        print(f"TopicService: Generating {n_clusters} topics from {len(self._paper_ids)} papers...")
+        print(
+            f"TopicService: Generating {n_clusters} topics from {len(self._paper_ids)} papers..."
+        )
 
         # Extract all embeddings from FAISS
         n_papers = len(self._paper_ids)
@@ -125,27 +138,26 @@ class TopicService:
             paper_count = len(cluster_paper_ids)
 
             # Generate topic name and keywords from cluster
-            keywords = self._extract_keywords_for_cluster(cluster_paper_ids, top_keywords)
+            keywords = self._extract_keywords_for_cluster(
+                cluster_paper_ids, top_keywords
+            )
             name = self._generate_topic_name(keywords)
 
             # Determine trend (simplified - could be enhanced with time-based analysis)
             trend = self._determine_trend(cluster_id, paper_count, n_papers)
 
-            topics.append({
-                "id": str(cluster_id + 1),
-                "name": name,
-                "keywords": keywords,
-                "paperCount": paper_count,
-                "trend": trend,
-                "paper_ids": cluster_paper_ids[:100],  # Store sample for drilling down
-            })
+            topics.append(
+                {
+                    "id": str(cluster_id + 1),
+                    "name": name,
+                    "keywords": keywords,
+                    "paperCount": paper_count,
+                    "trend": trend,
+                    "paper_ids": cluster_paper_ids,
+                }
+            )
 
-        # Sort by paper count descending
-        topics.sort(key=lambda x: x["paperCount"], reverse=True)
-
-        # Re-assign IDs after sorting
-        for i, topic in enumerate(topics):
-            topic["id"] = str(i + 1)
+        topics = self._normalize_topics(topics)
 
         # Cache the results
         self._save_cache(topics)
@@ -153,38 +165,37 @@ class TopicService:
         return topics
 
     def _extract_keywords_for_cluster(
-        self,
-        paper_ids: List[str],
-        top_k: int = 5
+        self, paper_ids: List[str], top_k: int = 5
     ) -> List[str]:
         """
         Extract representative keywords for a cluster using TF-IDF.
         Falls back to category-based keywords if database unavailable.
         """
-        # Try to load abstracts from database
         try:
-            from app.db.session import SessionLocal
             from app.db.models import Paper
+            from app.db.session import SessionLocal
 
             db = SessionLocal()
             try:
                 # Get papers for this cluster
-                papers = db.query(Paper).filter(
-                    Paper.paper_id.in_(paper_ids[:200])  # Limit for performance
-                ).all()
+                papers = (
+                    db.query(Paper)
+                    .filter(
+                        Paper.paper_id.in_(paper_ids[:200])  # Limit for performance
+                    )
+                    .all()
+                )
 
                 if not papers:
                     return self._fallback_keywords()
 
                 # Combine title and abstract for each paper
-                documents = [
-                    f"{p.title} {p.abstract}" for p in papers
-                ]
+                documents = [f"{p.title} {p.abstract}" for p in papers]
 
                 # Use TF-IDF to find important terms
                 vectorizer = TfidfVectorizer(
                     max_features=1000,
-                    stop_words='english',
+                    stop_words="english",
                     ngram_range=(1, 2),
                     min_df=2,
                     max_df=0.8,
@@ -200,11 +211,23 @@ class TopicService:
                 avg_scores = np.array(tfidf_matrix.mean(axis=0)).flatten()
 
                 # Get top keywords
-                top_indices = avg_scores.argsort()[-top_k * 2:][::-1]
+                top_indices = avg_scores.argsort()[-top_k * 2 :][::-1]
 
                 # Filter out generic terms and select best
                 keywords = []
-                generic_terms = {'method', 'paper', 'approach', 'model', 'result', 'using', 'based', 'propose', 'proposed', 'show', 'work'}
+                generic_terms = {
+                    "method",
+                    "paper",
+                    "approach",
+                    "model",
+                    "result",
+                    "using",
+                    "based",
+                    "propose",
+                    "proposed",
+                    "show",
+                    "work",
+                }
 
                 for idx in top_indices:
                     term = feature_names[idx]
@@ -226,11 +249,24 @@ class TopicService:
     def _fallback_keywords(self) -> List[str]:
         """Return generic ML keywords as fallback."""
         import random
+
         all_keywords = [
-            "neural network", "deep learning", "transformer", "attention",
-            "classification", "detection", "segmentation", "generation",
-            "representation", "embedding", "optimization", "training",
-            "reinforcement", "supervised", "unsupervised", "self-supervised",
+            "neural network",
+            "deep learning",
+            "transformer",
+            "attention",
+            "classification",
+            "detection",
+            "segmentation",
+            "generation",
+            "representation",
+            "embedding",
+            "optimization",
+            "training",
+            "reinforcement",
+            "supervised",
+            "unsupervised",
+            "self-supervised",
         ]
         return random.sample(all_keywords, 5)
 
@@ -268,16 +304,94 @@ class TopicService:
 
         return name
 
-    def _determine_trend(
-        self,
-        cluster_id: int,
-        paper_count: int,
-        total_papers: int
-    ) -> str:
+    @staticmethod
+    def _normalize_topic_name(name: str) -> str:
+        """Normalize a topic name for deduplication."""
+        return " ".join(name.lower().split())
+
+    @staticmethod
+    def _merge_unique_items(base: List[str], extra: List[str]) -> List[str]:
+        """Merge two lists while preserving order and removing duplicates."""
+        seen = set()
+        merged = []
+
+        for item in base + extra:
+            if item not in seen:
+                seen.add(item)
+                merged.append(item)
+
+        return merged
+
+    @staticmethod
+    def _cache_is_truncated(topics: List[Dict]) -> bool:
+        """Detect whether cached topics still contain only sampled paper IDs."""
+        for topic in topics:
+            paper_ids = topic.get("paper_ids", [])
+            paper_count = topic.get("paperCount", 0)
+
+            if paper_count > len(paper_ids):
+                return True
+
+        return False
+
+    @staticmethod
+    def _normalize_topics(topics: List[Dict]) -> List[Dict]:
+        """
+        Merge duplicate topic names and ensure topic metadata stays consistent.
+        """
+        if not topics:
+            return []
+
+        merged_topics: Dict[str, Dict] = {}
+        topic_order: List[str] = []
+
+        for topic in topics:
+            name = topic.get("name", "General Machine Learning")
+            normalized_name = TopicService._normalize_topic_name(name)
+
+            if normalized_name not in merged_topics:
+                merged_topics[normalized_name] = {
+                    **topic,
+                    "keywords": list(topic.get("keywords", [])),
+                    "paper_ids": list(topic.get("paper_ids", [])),
+                }
+                topic_order.append(normalized_name)
+                continue
+
+            existing = merged_topics[normalized_name]
+            existing["paperCount"] += topic.get("paperCount", 0)
+            existing["keywords"] = TopicService._merge_unique_items(
+                existing.get("keywords", []),
+                list(topic.get("keywords", [])),
+            )
+            existing["paper_ids"] = TopicService._merge_unique_items(
+                existing.get("paper_ids", []),
+                list(topic.get("paper_ids", [])),
+            )
+
+        normalized_topics = [merged_topics[key] for key in topic_order]
+        total_papers = sum(topic.get("paperCount", 0) for topic in normalized_topics)
+
+        for topic in normalized_topics:
+            paper_count = topic.get("paperCount", 0)
+            topic["trend"] = TopicService._determine_trend(0, paper_count, total_papers)
+
+        normalized_topics.sort(key=lambda x: x["paperCount"], reverse=True)
+
+        for index, topic in enumerate(normalized_topics, start=1):
+            topic["id"] = str(index)
+
+        return normalized_topics
+
+    @staticmethod
+    def _determine_trend(cluster_id: int, paper_count: int, total_papers: int) -> str:
         """
         Determine trend for a topic.
         In a real implementation, this would analyze publication dates.
         """
+        if total_papers <= 0:
+            return "stable"
+
         # Simple heuristic based on relative size
         percentage = paper_count / total_papers
 
@@ -294,7 +408,13 @@ class TopicService:
             {
                 "id": "1",
                 "name": "Large Language Models",
-                "keywords": ["GPT", "LLM", "language model", "pre-training", "fine-tuning"],
+                "keywords": [
+                    "GPT",
+                    "LLM",
+                    "language model",
+                    "pre-training",
+                    "fine-tuning",
+                ],
                 "paperCount": 0,
                 "trend": "up",
             },
@@ -328,13 +448,13 @@ class TopicService:
             },
         ]
 
-    def get_papers_for_topic(self, topic_id: str, limit: int = 20) -> List[str]:
+    def get_papers_for_topic(self, topic_id: str) -> List[str]:
         """Get paper IDs belonging to a specific topic."""
         topics = self.get_topics()
 
         for topic in topics:
             if topic["id"] == topic_id:
-                return topic.get("paper_ids", [])[:limit]
+                return topic.get("paper_ids", [])
 
         return []
 

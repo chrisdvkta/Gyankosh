@@ -41,7 +41,6 @@ import {
   type Paper,
   type PDFChunkSource,
   type ChatSession,
-  type ChatMessage as APIChatMessage,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -62,7 +61,7 @@ interface ChatDrawerProps {
 }
 
 export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -75,7 +74,6 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     loading: boolean;
   }>({ cached: false, loading: false });
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -170,7 +168,6 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     setCurrentSessionId(null);
     setMessages([]);
     setShowHistory(false);
-    setError(null);
   };
 
   const deleteSession = async (sessionId: string) => {
@@ -206,7 +203,6 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
-    setError(null);
 
     // Create session if authenticated and no current session
     let sessionId = currentSessionId;
@@ -298,7 +294,6 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
       console.error("Error sending message:", err);
       const errorMessage =
         err instanceof Error ? err.message : "Failed to get response";
-      setError(errorMessage);
 
       // Add error message to chat
       const errorAssistantMessage: Message = {
@@ -325,7 +320,6 @@ export function ChatDrawer({ open, onOpenChange, paper }: ChatDrawerProps) {
       deleteSession(currentSessionId);
     } else {
       setMessages([]);
-      setError(null);
     }
   };
 

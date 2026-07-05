@@ -4,7 +4,8 @@ from typing import List, Optional
 
 class SearchRequest(BaseModel):
     query: str
-    top_k: int = 10
+    page: int = 1
+    limit: int = 20
 
 
 class SearchResult(BaseModel):
@@ -16,3 +17,6 @@ class SearchResult(BaseModel):
 
 class SearchResponse(BaseModel):
     results: List[SearchResult]
+    page: int
+    limit: int
+    has_more: bool

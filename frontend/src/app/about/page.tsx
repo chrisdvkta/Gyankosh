@@ -1,23 +1,22 @@
 "use client";
 
-import { motion } from "framer-motion";
-import Link from "next/link";
-import {
-  Github,
-  Mail,
-  Brain,
-  Database,
-  Search,
-  MessageSquare,
-  FileText,
-  Zap,
-  Shield,
-  Globe,
-} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { motion } from "framer-motion";
+import {
+  Brain,
+  Database,
+  FileText,
+  Github,
+  Globe,
+  Mail,
+  MessageSquare,
+  Search,
+  Shield,
+  Zap,
+} from "lucide-react";
 
 const techStack = [
   { name: "FastAPI", description: "Backend API framework" },
@@ -85,7 +84,7 @@ export default function AboutPage() {
           <span className="text-gradient">Discovery Platform</span>
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-          We're building tools that help researchers discover, understand, and
+              We&apos;re building tools that help researchers discover, understand, and
           explore Computer Science literature more effectively using
           state-of-the-art AI.
         </p>
@@ -103,7 +102,7 @@ export default function AboutPage() {
             <Brain className="h-16 w-16 text-primary mx-auto mb-6" />
             <h2 className="text-2xl md:text-3xl font-bold mb-4">Our Mission</h2>
             <p className="text-muted-foreground max-w-3xl mx-auto text-lg leading-relaxed">
-              Research shouldn't be limited by how well you can guess the right
+              Research shouldn&apos;t be limited by how well you can guess the right
               keywords. CS ResearchAI uses semantic understanding to help you
               find relevant papers based on concepts and ideas, not just exact
               word matches. We believe AI should augment human intelligence,
@@ -174,7 +173,7 @@ export default function AboutPage() {
       <Separator className="my-16" />
 
       {/* How It Works */}
-      <motion.div
+      {/* <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4 }}
@@ -214,7 +213,7 @@ export default function AboutPage() {
             </p>
           </div>
         </div>
-      </motion.div>
+      </motion.div> */}
 
       {/* Roadmap */}
       <motion.div
@@ -289,7 +288,7 @@ export default function AboutPage() {
             <Globe className="h-12 w-12 text-primary mx-auto mb-4" />
             <h2 className="text-2xl font-bold mb-4">Get in Touch</h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Have questions, feedback, or want to contribute? We'd love to hear
+              Have questions, feedback, or want to contribute? We&apos;d love to hear
               from you.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">

@@ -30,6 +30,9 @@ class TopicPapersResponse(BaseModel):
     topic_id: str
     paper_ids: List[str]
     total: int
+    page: int
+    limit: int
+    has_more: bool
 
 
 @router.get("", response_model=TopicsListResponse)
@@ -89,18 +92,26 @@ async def get_topic(topic_id: str):
 @router.get("/{topic_id}/papers", response_model=TopicPapersResponse)
 async def get_topic_papers(
     topic_id: str,
+    page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100)
 ):
     """Get paper IDs belonging to a specific topic."""
-    paper_ids = topic_service.get_papers_for_topic(topic_id, limit=limit)
+    all_paper_ids = topic_service.get_papers_for_topic(topic_id)
 
-    if not paper_ids:
+    if not all_paper_ids:
         raise HTTPException(status_code=404, detail="Topic not found or has no papers")
+
+    start = (page - 1) * limit
+    end = start + limit
+    paper_ids = all_paper_ids[start:end]
 
     return TopicPapersResponse(
         topic_id=topic_id,
         paper_ids=paper_ids,
-        total=len(paper_ids)
+        total=len(all_paper_ids),
+        page=page,
+        limit=limit,
+        has_more=end < len(all_paper_ids)
     )
 
 

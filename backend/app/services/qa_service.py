@@ -1,19 +1,18 @@
-import torch
+from typing import Dict, List, Optional
+
 import faiss
 import numpy as np
-from typing import List, Dict, Optional
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
+import torch
 from app.config import CHUNK_FAISS_INDEX, CHUNK_IDS_PATH
 from app.db.models import Paper, PaperChunk
-from app.services.embedding_service import EmbeddingService
-from app.services.reranker_service import RerankerService
-from app.services.pdf_service import pdf_service
 from app.schemas.qa import ChatMessage
+from app.services.embedding_service import EmbeddingService
+from app.services.pdf_service import pdf_service
+from app.services.reranker_service import RerankerService
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
-# Qwen2-0.5B is small, fast, and compatible with transformers 4.57
 MODEL_NAME = "Qwen/Qwen2-0.5B-Instruct"
 
 
@@ -70,13 +69,11 @@ class QAService:
 
         messages = [
             {"role": "system", "content": "You are a helpful research assistant."},
-            {"role": "user", "content": prompt}
+            {"role": "user", "content": prompt},
         ]
 
         text = self.tokenizer.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=True
+            messages, tokenize=False, add_generation_prompt=True
         )
 
         inputs = self.tokenizer(
@@ -97,8 +94,7 @@ class QAService:
             )
 
         response = self.tokenizer.decode(
-            outputs[0][inputs.input_ids.shape[1]:],
-            skip_special_tokens=True
+            outputs[0][inputs.input_ids.shape[1] :], skip_special_tokens=True
         )
         return response.strip()
 
@@ -123,15 +119,20 @@ class QAService:
                 return {"answer": "Paper not found or has no content.", "citations": []}
 
             for chunk, paper in rows:
-                documents.append({
-                    "paper_id": paper.paper_id,
-                    "title": paper.title,
-                    "abstract": chunk.content,
-                    "chunk_id": chunk.id,
-                })
+                documents.append(
+                    {
+                        "paper_id": paper.paper_id,
+                        "title": paper.title,
+                        "abstract": chunk.content,
+                        "chunk_id": chunk.id,
+                    }
+                )
         else:
             if self.index is None:
-                return {"answer": "System not initialized (Index missing).", "citations": []}
+                return {
+                    "answer": "System not initialized (Index missing).",
+                    "citations": [],
+                }
 
             query_vec = EmbeddingService.encode(question)
             scores, indices = self.index.search(query_vec, top_k * 3)
@@ -153,17 +154,21 @@ class QAService:
             rows = result.all()
 
             for chunk, paper in rows:
-                documents.append({
-                    "paper_id": paper.paper_id,
-                    "title": paper.title,
-                    "abstract": chunk.content,
-                    "chunk_id": chunk.id,
-                })
+                documents.append(
+                    {
+                        "paper_id": paper.paper_id,
+                        "title": paper.title,
+                        "abstract": chunk.content,
+                        "chunk_id": chunk.id,
+                    }
+                )
 
         if not documents:
             return {"answer": "No documents found.", "citations": []}
 
-        reranked = self.reranker.rerank(query=question, documents=documents, top_k=top_k)
+        reranked = self.reranker.rerank(
+            query=question, documents=documents, top_k=top_k
+        )
 
         context_parts = []
         citations = []
@@ -280,10 +285,14 @@ Summary:"""
         for chunk in relevant_chunks:
             chunk_text = chunk["content"][:800]
             context_parts.append(chunk_text)
-            sources.append({
-                "page": chunk.get("page", "unknown"),
-                "preview": chunk["content"][:150] + "..." if len(chunk["content"]) > 150 else chunk["content"],
-            })
+            sources.append(
+                {
+                    "page": chunk.get("page", "unknown"),
+                    "preview": chunk["content"][:150] + "..."
+                    if len(chunk["content"]) > 150
+                    else chunk["content"],
+                }
+            )
 
         context = "\n\n".join(context_parts)
 

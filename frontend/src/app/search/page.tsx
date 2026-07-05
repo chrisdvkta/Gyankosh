@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -30,6 +30,8 @@ import { ChatDrawer } from "@/components/chat/ChatDrawer";
 import { SummaryModal } from "@/components/paper/SummaryModal";
 import { api, searchResultToPaper, type Paper } from "@/lib/api";
 
+const PAGE_SIZE = 20;
+
 // CS Categories for filter
 const CS_CATEGORIES = [
   { id: "cs.AI", label: "Artificial Intelligence" },
@@ -50,15 +52,17 @@ function SearchContent() {
   const categoriesParam = searchParams.get("categories");
 
   const [papers, setPapers] = useState<Paper[]>([]);
-  const [totalResults, setTotalResults] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     categoriesParam ? categoriesParam.split(",") : []
   );
   const [authorFilter, setAuthorFilter] = useState("");
   const [sortBy, setSortBy] = useState<"relevance" | "date">("relevance");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const lastSearchSignature = useRef("");
 
   // Modal states
   const [chatOpen, setChatOpen] = useState(false);
@@ -69,7 +73,7 @@ function SearchContent() {
   const fetchResults = useCallback(async () => {
     if (!query.trim()) {
       setPapers([]);
-      setTotalResults(0);
+      setHasMore(false);
       return;
     }
 
@@ -79,7 +83,8 @@ function SearchContent() {
     try {
       const response = await api.search({
         query,
-        top_k: 20,
+        page,
+        limit: PAGE_SIZE,
       });
 
       // Convert search results to Paper format
@@ -108,7 +113,7 @@ function SearchContent() {
       }
 
       setPapers(results);
-      setTotalResults(results.length);
+      setHasMore(response.has_more);
     } catch (err) {
       console.error("Search error:", err);
       if (err instanceof Error) {
@@ -117,15 +122,31 @@ function SearchContent() {
         setError("Failed to fetch results. Please try again.");
       }
       setPapers([]);
-      setTotalResults(0);
+      setHasMore(false);
     } finally {
       setIsLoading(false);
     }
-  }, [query, selectedCategories, authorFilter, sortBy]);
+  }, [query, page, selectedCategories, authorFilter, sortBy]);
 
   useEffect(() => {
+    const signature = [
+      query,
+      selectedCategories.join(","),
+      authorFilter,
+      sortBy,
+    ].join("|");
+
+    if (lastSearchSignature.current !== signature) {
+      lastSearchSignature.current = signature;
+
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
+
     fetchResults();
-  }, [fetchResults]);
+  }, [query, selectedCategories, authorFilter, sortBy, page, fetchResults]);
 
   const toggleCategory = (categoryId: string) => {
     setSelectedCategories((prev) =>
@@ -298,7 +319,7 @@ function SearchContent() {
             <div className="mb-6">
               {query && (
                 <h1 className="text-2xl font-bold mb-2">
-                  Results for "{query}"
+                  Results for &quot;{query}&quot;
                 </h1>
               )}
               <p className="text-muted-foreground">
@@ -306,7 +327,7 @@ function SearchContent() {
                   ? "Searching..."
                   : error
                   ? "Error loading results"
-                  : `Found ${totalResults} papers`}
+                  : `Page ${page}`}
               </p>
             </div>
 
@@ -324,6 +345,33 @@ function SearchContent() {
                     <X className="h-3 w-3 ml-1 group-hover:text-destructive" />
                   </Badge>
                 ))}
+              </div>
+            )}
+
+            {!isLoading && !error && papers.length > 0 && (
+              <div className="flex items-center justify-between gap-4 mb-6">
+                <p className="text-sm text-muted-foreground">
+                  Showing {papers.length} papers on this page
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    disabled={page === 1}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-sm text-muted-foreground">{page}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage((current) => current + 1)}
+                    disabled={!hasMore}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             )}
 

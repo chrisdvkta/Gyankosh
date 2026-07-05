@@ -5,7 +5,8 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 // Types matching backend schemas
 export interface SearchRequest {
   query: string;
-  top_k?: number;
+  page?: number;
+  limit?: number;
 }
 
 export interface SearchResult {
@@ -17,6 +18,9 @@ export interface SearchResult {
 
 export interface SearchResponse {
   results: SearchResult[];
+  page: number;
+  limit: number;
+  has_more: boolean;
 }
 
 export interface Paper {
@@ -178,6 +182,15 @@ export interface Topic {
 export interface TopicsListResponse {
   topics: Topic[];
   total: number;
+}
+
+export interface TopicPapersResponse {
+  topic_id: string;
+  paper_ids: string[];
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
 }
 
 class APIClient {
@@ -381,6 +394,16 @@ class APIClient {
 
   async getTopic(topicId: string): Promise<Topic> {
     return this.request<Topic>(`/topics/${topicId}`);
+  }
+
+  async getTopicPapers(
+    topicId: string,
+    page: number = 1,
+    limit: number = 20
+  ): Promise<TopicPapersResponse> {
+    return this.request<TopicPapersResponse>(
+      `/topics/${topicId}/papers?page=${page}&limit=${limit}`
+    );
   }
 }
 

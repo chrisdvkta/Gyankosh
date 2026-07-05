@@ -4,13 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  Calendar,
   Users,
   BookOpen,
   MessageSquare,
   FileText,
   Tag,
-  Quote,
 } from "lucide-react";
 import {
   Card,
@@ -32,6 +30,7 @@ interface PaperCardProps {
 
 export function PaperCard({ paper, onSummary, onAskQuestion }: PaperCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const showExtraActions = Boolean(onSummary || onAskQuestion);
 
   // Format authors with et al. if more than 3
   const formatAuthors = (authors?: string[]) => {
@@ -42,16 +41,6 @@ export function PaperCard({ paper, onSummary, onAskQuestion }: PaperCardProps) {
       return authors.join(", ");
     }
     return `${authors.slice(0, 3).join(", ")} et al.`;
-  };
-
-  // Get year from published date
-  const getYear = (dateString?: string | null) => {
-    if (!dateString) return "N/A";
-    try {
-      return new Date(dateString).getFullYear();
-    } catch {
-      return "N/A";
-    }
   };
 
   // Truncate abstract
@@ -109,10 +98,6 @@ export function PaperCard({ paper, onSummary, onAskQuestion }: PaperCardProps) {
                 {category}
               </Badge>
             ))}
-            <Badge variant="secondary" className="text-xs">
-              <Calendar className="h-3 w-3 mr-1" />
-              {getYear(paper.published)}
-            </Badge>
             {paper.score !== undefined && (
               <Badge variant="outline" className="text-xs">
                 Score: {(paper.score * 100).toFixed(0)}%
@@ -143,35 +128,51 @@ export function PaperCard({ paper, onSummary, onAskQuestion }: PaperCardProps) {
 
         <CardFooter className="flex flex-col gap-3 pt-0">
           {/* Action Buttons */}
-          <div className="flex flex-wrap gap-2 w-full">
+          {showExtraActions ? (
+            <div className="flex flex-wrap gap-2 w-full">
+              <Link
+                href={`/paper/${encodeURIComponent(paper.paper_id)}`}
+                className="flex-1 min-w-[80px]"
+              >
+                <Button variant="outline" size="sm" className="w-full">
+                  <BookOpen className="h-4 w-4 mr-2" />
+                  View
+                </Button>
+              </Link>
+              {onSummary && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 min-w-[80px]"
+                  onClick={() => onSummary(paper)}
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  Summary
+                </Button>
+              )}
+              {onAskQuestion && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 min-w-[80px]"
+                  onClick={() => onAskQuestion(paper)}
+                >
+                  <MessageSquare className="h-4 w-4 mr-2" />
+                  Ask Q&A
+                </Button>
+              )}
+            </div>
+          ) : (
             <Link
               href={`/paper/${encodeURIComponent(paper.paper_id)}`}
-              className="flex-1 min-w-[80px]"
+              className="w-full"
             >
               <Button variant="outline" size="sm" className="w-full">
                 <BookOpen className="h-4 w-4 mr-2" />
                 View
               </Button>
             </Link>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1 min-w-[80px]"
-              onClick={() => onSummary?.(paper)}
-            >
-              <FileText className="h-4 w-4 mr-2" />
-              Summary
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1 min-w-[80px]"
-              onClick={() => onAskQuestion?.(paper)}
-            >
-              <MessageSquare className="h-4 w-4 mr-2" />
-              Ask Q&A
-            </Button>
-          </div>
+          )}
 
           {/* Bottom Info Row */}
           <div className="flex items-center justify-between w-full text-xs text-muted-foreground">

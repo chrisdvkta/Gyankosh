@@ -2,10 +2,10 @@
 Related Papers Service - Find similar papers using FAISS embeddings.
 """
 
+from typing import Dict, List, Optional
+
 import faiss
 import numpy as np
-from typing import List, Dict, Optional
-
 from app.config import FAISS_INDEX, IDS_PATH
 
 
@@ -81,10 +81,12 @@ class RelatedPapersService:
                 pid = str(self._paper_ids[result_idx])
                 # Exclude the query paper itself
                 if pid != paper_id:
-                    related.append({
-                        "paper_id": pid,
-                        "score": float(score),
-                    })
+                    related.append(
+                        {
+                            "paper_id": pid,
+                            "score": float(score),
+                        }
+                    )
 
         return related[:top_k]
 
@@ -93,5 +95,4 @@ class RelatedPapersService:
         return self._index is not None and self._paper_ids is not None
 
 
-# Singleton instance
 related_service = RelatedPapersService()

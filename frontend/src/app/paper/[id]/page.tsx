@@ -12,8 +12,6 @@ import {
   Download,
   Copy,
   Check,
-  Tag,
-  Quote,
   MessageSquare,
   FileText,
   Loader2,
@@ -186,7 +184,7 @@ export default function PaperDetailPage() {
           {error || "Paper not found"}
         </h1>
         <p className="text-muted-foreground mb-6">
-          The paper you're looking for doesn't exist or couldn't be loaded.
+          The paper you&apos;re looking for doesn&apos;t exist or couldn&apos;t be loaded.
         </p>
         <Link href="/">
           <Button>
@@ -446,7 +444,7 @@ export default function PaperDetailPage() {
 
                 {/* Fallback notice */}
                 <p className="text-sm text-muted-foreground text-center">
-                  If the PDF doesn't load, you can{" "}
+                  If the PDF doesn&apos;t load, you can{" "}
                   <a
                     href={pdfUrl}
                     target="_blank"
@@ -470,7 +468,7 @@ export default function PaperDetailPage() {
                   <CardContent className="space-y-4">
                     <p className="text-muted-foreground">
                       Use our AI to ask questions about this paper. Get instant
-                      answers based on the paper's content.
+                      answers based on the paper&apos;s content.
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

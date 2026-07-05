@@ -40,8 +40,8 @@ export default function SavedPapersPage() {
       try {
         const papers = await api.getSavedPapers();
         setSavedPapers(papers);
-      } catch (error) {
-        console.error("Error fetching saved papers:", error);
+      } catch (err) {
+        console.error("Error fetching saved papers:", err);
         toast.error("Failed to load saved papers");
       } finally {
         setIsLoading(false);
@@ -60,7 +60,7 @@ export default function SavedPapersPage() {
       await api.unsavePaper(paperId);
       setSavedPapers((prev) => prev.filter((p) => p.paper_id !== paperId));
       toast.success("Paper removed from saved list");
-    } catch (error) {
+    } catch {
       toast.error("Failed to remove paper");
     } finally {
       setRemovingId(null);

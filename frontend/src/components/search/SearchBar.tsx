@@ -376,7 +376,7 @@ export function SearchBar({
             transition={{ duration: 0.15 }}
             className="absolute top-full left-0 right-0 z-50 bg-card border border-t-0 rounded-b-xl shadow-xl overflow-hidden"
           >
-            {suggestions.map((suggestion, index) => (
+            {suggestions.map((suggestion) => (
               <button
                 key={suggestion}
                 onClick={() => handleSuggestionClick(suggestion)}

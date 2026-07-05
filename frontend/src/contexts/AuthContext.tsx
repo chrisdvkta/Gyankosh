@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         setToken(savedToken);
         setUser(JSON.parse(savedUser));
-      } catch (e) {
+      } catch {
         // Invalid saved data, clear it
         localStorage.removeItem("auth_token");
         localStorage.removeItem("auth_user");

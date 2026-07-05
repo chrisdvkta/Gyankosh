@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Bookmark, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Bookmark, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 interface BookmarkButtonProps {
   paperId: string;
@@ -29,6 +29,7 @@ export function BookmarkButton({
   const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
+  const resolvedSize = showText ? "default" : size;
 
   // Check if paper is saved on mount
   useEffect(() => {
@@ -87,16 +88,16 @@ export function BookmarkButton({
   return (
     <Button
       variant={variant}
-      size={size}
+      size={resolvedSize}
       onClick={handleClick}
       disabled={isDisabled}
       className={cn(isSaved && "text-primary", className)}
       title={isSaved ? "Remove from saved papers" : "Save paper"}
     >
       {isLoading || isChecking ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
       ) : (
-        <Bookmark className={cn("h-4 w-4", isSaved && "fill-current")} />
+        <Bookmark className={cn("h-4 w-4 shrink-0", isSaved && "fill-current")} />
       )}
       {showText && <span className="ml-2">{isSaved ? "Saved" : "Save"}</span>}
     </Button>

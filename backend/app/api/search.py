@@ -15,12 +15,20 @@ search_service_instance = search_service.SemanticSearchService()
 
 @router.post("/search", response_model=SearchResponse)
 async def semantic_search(req: SearchRequest, db: AsyncSession = Depends(get_db)):
-    hits = search_service_instance.search(req.query, req.top_k)
+    start = (req.page - 1) * req.limit
+    top_k = start + req.limit + 1
+    hits = search_service_instance.search(req.query, top_k)
 
     if not hits:
-        return {"results": []}
+        return {"results": [], "page": req.page, "limit": req.limit, "has_more": False}
 
-    chunk_ids = [h["chunk_id"] for h in hits]
+    page_hits = hits[start:start + req.limit]
+    has_more = len(hits) > start + req.limit
+
+    if not page_hits:
+        return {"results": [], "page": req.page, "limit": req.limit, "has_more": has_more}
+
+    chunk_ids = [h["chunk_id"] for h in page_hits]
 
     # Fetch chunks and papers
     stmt = select(PaperChunk, Paper).join(Paper).where(PaperChunk.id.in_(chunk_ids))
@@ -31,7 +39,7 @@ async def semantic_search(req: SearchRequest, db: AsyncSession = Depends(get_db)
     data_map = {chunk.id: (chunk, paper) for chunk, paper in rows}
 
     results = []
-    for h in hits:
+    for h in page_hits:
         cid = h["chunk_id"]
         if cid in data_map:
             chunk, paper = data_map[cid]
@@ -44,4 +52,4 @@ async def semantic_search(req: SearchRequest, db: AsyncSession = Depends(get_db)
                 )
             )
 
-    return {"results": results}
+    return {"results": results, "page": req.page, "limit": req.limit, "has_more": has_more}
