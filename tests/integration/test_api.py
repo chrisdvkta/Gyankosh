@@ -160,7 +160,7 @@ async def test_size_limits(make_client):
 
     headers = {"content-type": "multipart/form-data; boundary=x"}  # sent without a length
     assert code(await client.post(url, content=endless(), headers=headers)) == (413, "too_large")
-    assert code(await client.post(url, content=b"nonsense", headers=headers)) == (422, "invalid_input")
+    assert code(await client.post(url, content=b"nonsense", headers=headers)) == (400, "bad_request")
     assert code(await client.post("/api/search", content=b'{"query":"' + b"x" * 2_000_000 + b'"}')) == (
         413,
         "too_large",
