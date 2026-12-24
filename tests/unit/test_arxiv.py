@@ -45,7 +45,24 @@ async def test_a_paper_without_a_usable_pdf_keeps_its_abstract(tmp_path, monkeyp
     parsed = await items[0].load()
     assert parsed.blocks[0].text == "The abstract."
     assert "Only the abstract" in parsed.warnings[0]
+    assert not parsed.incomplete  # there is no PDF: asking again will not help
     assert await items[0].content_hash() != await items[1].content_hash()
+
+
+@pytest.mark.parametrize("failure", [503, 429, httpx.ConnectError("down")])
+async def test_a_passing_failure_is_marked_to_be_tried_again(tmp_path, monkeypatch, failure):
+    def handler(request):
+        if "api/query" in request.url.path:
+            return httpx.Response(200, content=feed("2401.1v1"))
+        if isinstance(failure, Exception):
+            raise failure
+        return httpx.Response(failure)
+
+    monkeypatch.setattr(arxiv, "_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    source = arxiv.ArxivSource(seconds_between_requests=0)
+    context = SourceContext(parse=None, temp_dir=tmp_path, max_file_bytes=1000)
+    items = [i async for i in source.items(source.read_params({"query": "x", "max_results": 1}), context)]
+    assert (await items[0].load()).incomplete
 
 
 def test_parameters_are_checked():

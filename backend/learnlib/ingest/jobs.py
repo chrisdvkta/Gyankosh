@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import cast, func, insert, select, update
+from sqlalchemy import ColumnElement, cast, func, insert, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -43,6 +43,7 @@ class JobRunner:
         self.library = library
         self._queue: asyncio.Queue[_Entry] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
+        self._unfinished: set[UUID] = set()  # jobs of this process whose end is not recorded yet
 
     async def start(self) -> None:
         async with self.library.db.writer_lock() as free:
@@ -57,7 +58,9 @@ class JobRunner:
         while not self._queue.empty():
             self._clean_up(self._queue.get_nowait())
         try:
-            await self._mark_interrupted()
+            if self._unfinished:  # another process may be working on jobs of its own
+                await self._mark_interrupted(Job.id.in_(self._unfinished))
+                self._unfinished.clear()
         except DB_ERRORS:
             log.warning("could not mark unfinished jobs; this happens at the next start")
 
@@ -68,6 +71,7 @@ class JobRunner:
             raise Busy("Too many imports are waiting. Try again when some have finished.")
         async with self.library.db.session.begin() as session:
             job_id = await session.scalar(insert(Job).values(kind=kind, collection_id=collection_id).returning(Job.id))
+        self._unfinished.add(job_id)
         self._queue.put_nowait(_Entry(job_id, collection_id, work, cleanup))
         return job_id
 
@@ -81,7 +85,11 @@ class JobRunner:
             entry = await self._queue.get()
             try:
                 await self._execute(entry)
+                self._unfinished.discard(entry.job_id)
             except Exception:  # whatever it is, the next job must still run
+                if (task := asyncio.current_task()) and task.cancelling():
+                    # Letting go of a broken connection replaced the cancellation with an error of its own.
+                    raise asyncio.CancelledError from None
                 log.exception("the database failed during job %s", entry.job_id)
                 await self._mark_failed(entry.job_id)
             finally:
@@ -136,16 +144,17 @@ class JobRunner:
         for _ in range(MARK_ATTEMPTS):
             try:
                 await self._save(job_id, status="failed", current=None, errors=problem, finished_at=func.now())
+                self._unfinished.discard(job_id)
                 return
             except (SQLAlchemyError, *DB_ERRORS):
                 await asyncio.sleep(MARK_PAUSE_SECONDS)
         log.warning("could not record the end of job %s; this happens at the next start", job_id)
 
-    async def _mark_interrupted(self) -> None:
+    async def _mark_interrupted(self, *which: ColumnElement[bool]) -> None:
         async with self.library.db.session.begin() as session:
             await session.execute(
                 update(Job)
-                .where(Job.status.in_(ACTIVE))
+                .where(Job.status.in_(ACTIVE), *which)
                 .values(
                     status="failed",
                     current=None,

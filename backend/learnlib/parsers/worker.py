@@ -22,14 +22,14 @@ def main() -> None:
         pass  # not available on Windows
 
     from learnlib.parsers import dump, parse_here
-    from learnlib.parsers.base import ParseError, ParseOptions
+    from learnlib.parsers.base import ParseError, ParseOptions, UnreadableFont
 
     raw = json.loads(sys.stdin.buffer.read())
     options = ParseOptions(**{k: tuple(v) for k, v in raw.items()})
     try:
         output = dump(parse_here(path, suffix, options))
     except ParseError as error:
-        output = json.dumps({"error": str(error)}).encode()
+        output = json.dumps({"error": str(error), "font": isinstance(error, UnreadableFont)}).encode()
     except MemoryError:
         output = json.dumps({"error": "This file needs too much memory to read."}).encode()
     except Exception as error:

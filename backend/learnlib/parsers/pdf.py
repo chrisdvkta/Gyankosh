@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from learnlib.parsers import legacy
-from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser
+from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser, UnreadableFont
 from learnlib.text import broken_share, looks_like_legacy_font
 
 MAX_PAGES = 5000
@@ -230,7 +230,7 @@ class _PageReader:
                 continue
             kind = self.options.font_kind(name)
             if kind == "legacy":
-                raise ParseError(legacy.LEGACY_FONT_MESSAGE.format(font=name.split("+", 1)[-1]))
+                raise UnreadableFont(legacy.LEGACY_FONT_MESSAGE.format(font=name.split("+", 1)[-1]))
             if kind:
                 kinds[name] = kind
         return kinds

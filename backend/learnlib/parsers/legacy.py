@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any
 
-from learnlib.parsers.base import ParseError
+from learnlib.parsers.base import UnreadableFont
 from learnlib.text import looks_like_legacy_font
 
 LEGACY_FONT_MESSAGE = (
@@ -28,4 +28,4 @@ def convert_preeti(text: str) -> str:
 
 def refuse_unreadable(text: str) -> None:
     if looks_like_legacy_font(text):
-        raise ParseError(LEGACY_FONT_MESSAGE.format(font="Preeti, Kantipur or similar"))
+        raise UnreadableFont(LEGACY_FONT_MESSAGE.format(font="Preeti, Kantipur or similar"))

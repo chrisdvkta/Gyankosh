@@ -11,6 +11,10 @@ class ParseError(Exception):
     """The file cannot be used. The message is shown to the person who added it."""
 
 
+class UnreadableFont(ParseError):
+    """The text is set in a pre-Unicode font, so whatever was read from this file before is garbage."""
+
+
 @dataclass
 class Block:
     """A paragraph, heading or table row."""
@@ -27,6 +31,11 @@ class ParsedFile:
     page_count: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    incomplete: bool = False  # something could not be fetched just now: try again at the next import
+
+
+def plain_font_name(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
 
 
 @dataclass(frozen=True)
@@ -37,11 +46,11 @@ class ParseOptions:
     def font_kind(self, name: str) -> str | None:
         """'preeti' (can be converted), 'legacy' (cannot) or None (ordinary Unicode font)."""
         # Embedded subsets are called e.g. "ABCDEF+Preeti-Bold".
-        plain = "".join(c for c in name.split("+", 1)[-1].lower() if c.isalnum())
-        if any(font in plain for font in self.preeti_fonts):
-            return "preeti"
-        if any(font in plain for font in self.legacy_fonts):
-            return "legacy"
+        plain = plain_font_name(name.split("+", 1)[-1])
+        for kind, fonts in (("preeti", self.preeti_fonts), ("legacy", self.legacy_fonts)):
+            # An empty name would be part of every other one.
+            if any((font := plain_font_name(configured)) and font in plain for configured in fonts):
+                return kind
         return None
 
 

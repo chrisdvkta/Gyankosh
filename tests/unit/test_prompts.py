@@ -64,3 +64,47 @@ def test_history_loses_its_citations():
     messages = prompts.answer_messages("Q?", [make_hit("x")], languages.load("ne"), [("Old?", "Old answer [4].")])
     assert messages[2]["content"] == "Old answer."
     assert "Nepali" in messages[0]["content"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Uranium is not found in Nepal [1].", "Lions are not found in Antarctica [2].", "It was not found there."],
+)
+def test_ordinary_words_are_not_the_signal(answer):
+    assert not prompts.says_not_found(answer)
+    assert prompts.drop_signal(answer) == answer
+
+
+def test_a_long_answer_that_starts_with_the_signal_is_streamed_without_it():
+    rest = " However, the second source explains that rivers carry soil down to the plains every monsoon [1]."
+    assert run_filter("NOT_FOUND.", rest) == rest.lstrip()
+
+
+def test_forms_of_the_signal():
+    for answer in (
+        "not_found",
+        "NotFound.",
+        "NOT FOUND",
+        "Not found.",
+        "**not found**",
+        "`NOT_FOUND`",
+        "[1] NOT_FOUND",
+    ):
+        assert prompts.says_not_found(answer), answer
+    assert not prompts.says_not_found("NOT_FOUNDATION")
+
+
+def test_only_the_signal_is_cut_out():
+    rest = "The second source explains that rivers carry soil down to the plains every monsoon [1]."
+    for signal in ("NOT_FOUND. ", "**NOT_FOUND** ", "NotFound: ", "NOT FOUND.\n"):
+        assert prompts.drop_signal(signal + rest) == rest
+    for answer in (
+        "A server replies 404 NOT FOUND when the page is missing, and 200 OK when it is there [1].",
+        "The program raises NotFound when the page is missing, and otherwise returns the page [1].",
+    ):
+        assert prompts.drop_signal(answer) == answer
+
+
+def test_ordinary_answers_that_begin_like_the_signal_are_shown():
+    assert run_filter("Not", " found", " in", " Nepal", ": tigers.") == "Not found in Nepal: tigers."
+    assert run_filter("NOT_FOUND", ". But", " it", " may") == ""  # may still be the signal with a remark

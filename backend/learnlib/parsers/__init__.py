@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from learnlib.config import IngestConfig
-from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser
+from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser, UnreadableFont
 from learnlib.parsers.docx import DocxParser
 from learnlib.parsers.pdf import PdfParser
 
@@ -72,7 +72,7 @@ async def parse_file(path: Path, suffix: str, config: IngestConfig) -> ParsedFil
     except ValueError:
         raise ParseError("The file could not be read. It may be damaged or too complex.") from None
     if "error" in result:
-        raise ParseError(result["error"])
+        raise (UnreadableFont if result.get("font") else ParseError)(result["error"])
     return ParsedFile(**{**result, "blocks": [Block(**b) for b in result["blocks"]]})
 
 

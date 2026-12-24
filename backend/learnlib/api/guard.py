@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
-from collections.abc import Collection
+import socket
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -45,14 +46,20 @@ class Guard:
 
     Checking `Host` stops DNS rebinding, where a hostile page renames itself to this address. Checking `Origin`
     stops such a page from sending forms to it.
+
+    A server open to the network cannot know every address it is reached under, so without `allowed_hosts` it also
+    answers to any IP address: rebinding needs a name.
     """
 
     def __init__(self, app: ASGIApp, settings: Settings):
         self.app = app
         server = settings.server
-        self.hosts: Collection[str] = {h.lower() for h in server.allowed_hosts}
-        if not self.hosts and server.is_loopback:
+        self.hosts = {h.lower() for h in server.allowed_hosts}
+        self.any_address = not self.hosts and not server.is_loopback
+        if not self.hosts:
             self.hosts = {*_LOOPBACK_NAMES, _bracketed(server.host.lower())}
+            if self.any_address:
+                self.hosts |= _own_names()
         self.origins = {o.rstrip("/").lower() for o in server.cors_origins}
         self.upload_limit = (settings.ingest.max_file_mb * settings.ingest.max_files + 1) * 1024 * 1024
 
@@ -93,16 +100,25 @@ class Guard:
     def _check(self, scope: Scope, limit: int) -> None:
         headers = Headers(scope=scope)
         host = headers.get("host", "").lower()
-        if self.hosts and _without_port(host) not in self.hosts:
+        if not self._is_own(host):
             raise ForbiddenOrigin("This address is not allowed. Open the library under its own address.")
         origin = headers.get("origin")
         if origin is not None and scope["method"] not in _SAFE_METHODS:
-            same = urlsplit(origin).netloc.lower() == host
+            site = urlsplit(origin).netloc.lower()
+            # A proxy such as `next dev` puts its own target in `Host` and the address the browser used in
+            # X-Forwarded-Host. Another site's page cannot add that header: the browser asks first (CORS), and is
+            # refused. A page that renamed itself to the proxy's address can, so the name has to be ours as well.
+            forwarded = headers.get("x-forwarded-host", "").partition(",")[0].strip().lower()
+            same = site == host or (site == forwarded and self._is_own(forwarded))
             if not same and origin.rstrip("/").lower() not in self.origins:
                 raise ForbiddenOrigin("Requests from other web sites are not allowed.")
         length = headers.get("content-length", "")
         if length.isascii() and length.isdigit() and int(length) > limit:
             raise _too_large(limit)
+
+    def _is_own(self, host: str) -> bool:
+        name = _without_port(host)
+        return name in self.hosts or (self.any_address and _is_address(name))
 
 
 def _limited(receive: Receive, limit: int) -> Receive:
@@ -129,6 +145,24 @@ def _without_port(host: str) -> str:
     if host.startswith("["):
         return host.partition("]")[0] + "]"
     return host.partition(":")[0]
+
+
+def _is_address(name: str) -> bool:
+    try:
+        if name.startswith("["):
+            ipaddress.IPv6Address(name[1:-1])
+        else:
+            ipaddress.IPv4Address(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _own_names() -> set[str]:
+    """What this computer is called on the local network."""
+    name = socket.gethostname().lower()
+    short = name.partition(".")[0]
+    return {name, short, f"{short}.local", socket.getfqdn().lower()} - {"", ".local"}
 
 
 def _bracketed(host: str) -> str:

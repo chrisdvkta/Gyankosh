@@ -31,7 +31,8 @@ class ServerConfig(Section):
     host: str = "127.0.0.1"
     port: int = Field(8000, ge=1, le=65535)
     admin_token: SecretStr | None = None
-    # Host names this server answers to. Empty: loopback names when bound to loopback, anything otherwise.
+    # Host names this server answers to, without the port. Empty: loopback names, and when bound to another address
+    # also this computer's own names and every IP address.
     allowed_hosts: list[str] = []
     # Other web origins that may call the API, e.g. a separately hosted interface.
     cors_origins: list[str] = []

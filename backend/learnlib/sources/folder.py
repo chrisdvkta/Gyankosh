@@ -26,8 +26,10 @@ def _hash_limited(path: Path, limit: int) -> str:
     return hash_file(path)
 
 
-def file_item(path: Path, external_id: str, context: SourceContext, origin: str = "") -> Item:
-    """An item for a file on disk. Problems with the file surface when it is read, not when it is listed."""
+def file_item(path: Path, external_id: str, context: SourceContext, origin: str = "", name: str | None = None) -> Item:
+    """An item for a file on disk. Problems with the file surface when it is read, not when it is listed.
+    `name` is what people see, if that is not the `external_id`."""
+    name = name or external_id
 
     async def content_hash() -> str:
         reason = parsers.unsupported_reason(path.name)
@@ -40,11 +42,11 @@ def file_item(path: Path, external_id: str, context: SourceContext, origin: str 
 
     return Item(
         external_id=external_id,
-        label=external_id,
+        label=name,
         content_hash=content_hash,
         load=load,
         origin=origin,
-        filename=Path(external_id).name,
+        filename=Path(name).name,
     )
 
 

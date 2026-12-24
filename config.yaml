@@ -13,6 +13,9 @@ languages: [en, ne]
 server:
   host: 127.0.0.1            # only this computer. Use 0.0.0.0 to serve a classroom, and set an admin token
   port: 8000
+  # Names people may open the library under. Empty: localhost and, when serving a network, this computer's own name
+  # and IP addresses. A list replaces all of these, so name every one that is used, without the port.
+  allowed_hosts: []
   static_dir: frontend/out   # the built web interface
 
 database:

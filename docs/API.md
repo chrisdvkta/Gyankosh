@@ -17,6 +17,9 @@ Codes: `bad_request`, `invalid_input` (422), `not_found`, `conflict` (409), `adm
 `admin_disabled` (403), `forbidden_origin` (403), `too_large` (413), `busy` (429), `model_unavailable` (503),
 `db_unavailable` (503), `internal` (500).
 
+`forbidden_origin` means the server was called under a name it does not know (`Host`), or by another web site
+(`Origin`). See `server.allowed_hosts` and `server.cors_origins`.
+
 Unknown fields in a JSON body are refused with `invalid_input`, so typing mistakes do not pass unnoticed. When the
 embedding model was changed without `learnlib reindex`, search, ask, upload and import answer 409 `conflict`.
 
@@ -85,8 +88,9 @@ A collection is one body of study material.
 ## Ingestion
 
 - `POST /api/collections/{id}/upload` **admin**, `multipart/form-data`, field `files` (repeatable) → 202 `{"job_id"}`.
-  Unsupported type → 422 for the whole request, too big → 413. A file with the name of an earlier upload in the same
-  collection replaces it (counted in `updated`); a file with the same content under another name is not stored twice.
+  Unsupported type → 422 for the whole request, too big → 413. A file whose name was
+  used before but whose content differs is added next to the earlier document, which stays; delete that one if it is no
+  longer wanted. The same content is not stored twice, whatever its name.
 - `POST /api/collections/{id}/import` **admin** `{"source":"arxiv","params":{…}}` → 202 `{"job_id"}`
   Wrong or missing parameters → 422, before a job is made.
 - `GET /api/jobs/{id}` → `Job`. Poll about once a second.

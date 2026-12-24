@@ -1,4 +1,7 @@
-"""Open-access papers from arXiv.org. A paper whose PDF cannot be read is kept with its abstract only."""
+"""Open-access papers from arXiv.org. A paper whose PDF cannot be read is kept with its abstract only.
+
+If the PDF could not be downloaded for a reason that may pass, the next import tries again.
+"""
 
 from __future__ import annotations
 
@@ -84,7 +87,9 @@ class ArxivSource(Source):
             except (httpx.HTTPError, ParseError) as error:
                 reason = str(error) if isinstance(error, ParseError) else "The PDF could not be downloaded."
                 return ParsedFile(
-                    blocks=[Block(paper["abstract"])], warnings=[f"Only the abstract was added. {reason}"]
+                    blocks=[Block(paper["abstract"])],
+                    warnings=[f"Only the abstract was added. {reason}"],
+                    incomplete=_may_pass(error),
                 )
             return parsed
 
@@ -131,6 +136,13 @@ class ArxivSource(Source):
 
 def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=60, follow_redirects=True, headers={"User-Agent": _USER_AGENT})
+
+
+def _may_pass(error: Exception) -> bool:
+    """Whether a later download can succeed. Anything unclear is tried again: arXiv answers 403 to busy addresses."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code not in {404, 410}
+    return isinstance(error, httpx.HTTPError)
 
 
 class SourceUnavailable(LibraryError):

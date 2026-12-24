@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
@@ -194,7 +195,7 @@ async def upload(collection_id: UUID, request: Request, library: LibraryDep, job
             raise InvalidInput("Choose at least one file.")
         if len(files) > limits.max_files:
             raise InvalidInput(f"Add at most {limits.max_files} files at a time.")
-        names = _file_names([f.filename or "" for f in files])
+        names = [_file_name(f.filename or "") for f in files]
         for name, file in zip(names, files, strict=True):
             if reason := parsers.unsupported_reason(name):
                 raise InvalidInput(reason)
@@ -210,8 +211,9 @@ async def upload(collection_id: UUID, request: Request, library: LibraryDep, job
             for number, (name, file) in enumerate(zip(names, files, strict=True)):
                 # The user's file name is never used as a path.
                 path = folder / f"{number}{PurePosixPath(name).suffix.lower()}"
-                await asyncio.to_thread(_copy, file, path)
-                items.append(file_item(path, name, context))
+                digest = await asyncio.to_thread(_copy, file, path)
+                # Two files called notes.pdf are two documents, also when they are added on different days.
+                items.append(file_item(path, f"{name}:{digest}", context, name=name))
 
             async def work(progress: Progress) -> None:
                 await ingest(library, collection_id, "upload", items, progress)
@@ -225,24 +227,21 @@ async def upload(collection_id: UUID, request: Request, library: LibraryDep, job
     return {"job_id": job_id}
 
 
-def _copy(file: UploadFile, path: Path) -> None:
+def _copy(file: UploadFile, path: Path) -> str:
+    """Returns the hash of the content."""
     file.file.seek(0)
+    digest = hashlib.sha256()
     with path.open("wb") as out:
-        shutil.copyfileobj(file.file, out, 1024 * 1024)
+        while part := file.file.read(1024 * 1024):
+            digest.update(part)
+            out.write(part)
+    return digest.hexdigest()
 
 
-def _file_names(given: list[str]) -> list[str]:
-    """The last part of each name, made unique: two files called book.pdf are two documents."""
-    names: list[str] = []
-    for raw in given:
-        name = join_lines(clean(raw.replace("\\", "/").rsplit("/", 1)[-1])) or "file"
-        path = PurePosixPath(name)
-        stem, suffix = path.stem[:150], path.suffix[:10]
-        name, number = f"{stem}{suffix}", 2
-        while name in names:
-            name, number = f"{stem} ({number}){suffix}", number + 1
-        names.append(name)
-    return names
+def _file_name(given: str) -> str:
+    """The last part of the name the browser sent."""
+    path = PurePosixPath(join_lines(clean(given.replace("\\", "/").rsplit("/", 1)[-1])) or "file")
+    return f"{path.stem[:150]}{path.suffix[:10]}"
 
 
 class Import(Body):

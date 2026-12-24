@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from learnlib.parsers import legacy
-from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser
+from learnlib.parsers.base import Block, ParsedFile, ParseError, ParseOptions, Parser, UnreadableFont
 
 MAX_UNPACKED_BYTES = 300 * 1024 * 1024
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -133,7 +133,7 @@ class _Reader:
         if kind is None or any("\u0900" <= c <= "\u097f" for c in text):
             return text
         if kind == "legacy":
-            raise ParseError(legacy.LEGACY_FONT_MESSAGE.format(font=font))
+            raise UnreadableFont(legacy.LEGACY_FONT_MESSAGE.format(font=font))
         self.converted = True
         return legacy.convert_preeti(text)
 

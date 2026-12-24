@@ -424,7 +424,7 @@ async def test_conversations(client, science, ollama):
 
 
 async def test_admin_rules(make_client):
-    exposed = await make_client(address="192.168.1.20", host="library.lan", server={"host": "0.0.0.0"})
+    exposed = await make_client(address="192.168.1.20", host="192.168.1.5:8000", server={"host": "0.0.0.0"})
     assert (await exposed.get("/api/config")).json()["admin_required"]
     assert code(await exposed.post("/api/collections", json={"name": "x"})) == (403, "admin_disabled")
 
@@ -432,7 +432,7 @@ async def test_admin_rules(make_client):
 
     guarded = await make_client(
         address="192.168.1.20",
-        host="library.lan",
+        host="192.168.1.5:8000",
         server={"host": "0.0.0.0", "admin_token": SecretStr("correct horse")},
     )
     for headers in ({}, {"X-Admin-Token": "wrong"}, {"X-Admin-Token": "é".encode("latin-1")}):

@@ -137,6 +137,9 @@ def _add_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, error: HTTPException) -> Response:
+        if isinstance(error.__cause__, LibraryError):
+            # FastAPI turns whatever happens while it reads a JSON body into a 400, also the guard's "too large".
+            return _error(error.__cause__.status, error.__cause__.code, error.__cause__.message)
         code = {404: "not_found", 405: "bad_request", 413: "too_large"}.get(error.status_code, "bad_request")
         return _error(error.status_code, code, str(error.detail), error.headers)
 

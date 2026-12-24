@@ -115,7 +115,8 @@ is loaded and `ollama stop <model>` frees it at once.
 
 1. Choose a name. It keeps your saved documents and history apart from other people's. There is no password.
 2. Create a **collection**, for example *Science, class 8*.
-3. Add PDF or DOCX files, up to 50 MB each and 20 at a time.
+3. Add PDF or DOCX files, up to 50 MB each and 20 at a time. A corrected version of a file is added next to the old
+   one, even under the same name; delete the old one yourself.
 4. When they are done, open **Ask** and type a question in English or Nepali.
 
 The first answer after starting takes longer, because the model has to be loaded.
@@ -141,6 +142,8 @@ This needs internet. Use the **arXiv** tab of a collection, or:
 uv run learnlib ingest --source arxiv --collection Physics -p query="solar energy" -p max_results=10
 ```
 
+If a paper's PDF cannot be downloaded at that moment, only its abstract is added. Import it again later to get the rest.
+
 ## Share it with a classroom
 
 Stop the library, then start it like this:
@@ -151,6 +154,13 @@ LEARNLIB_SERVER__ADMIN_TOKEN='choose-a-long-secret' uv run learnlib serve --host
 
 Other computers open `http://<this computer's address>:8000`. On Linux, `hostname -I` shows the address. A firewall
 may need to allow port 8000.
+
+The address and the computer's own name (also with `.local` after it) work without any settings. If people use another
+name, such as one set in your router, list every name and address they will use, without the port:
+
+```bash
+LEARNLIB_SERVER__ALLOWED_HOSTS='["library.lan", "192.168.1.5", "localhost"]'
+```
 
 The token (at least 8 characters) is asked for when someone adds or deletes material. Profiles have no passwords and
 traffic is not encrypted, so use this only on a network you trust and never on the internet.
@@ -200,6 +210,7 @@ Start with `uv run learnlib doctor`. For the full details of an error, add `-v`:
 | *This PostgreSQL server has no pgvector extension* | Use `docker compose`, or install pgvector (below) |
 | *The model server … is not answering* | Run `ollama serve`, or check `base_url` in `config.yaml` |
 | *The … model … is not installed* | Run the `ollama pull` command that the message shows |
+| *This address is not allowed* | Open the library by its IP address, or add the name to [`allowed_hosts`](#share-it-with-a-classroom) |
 | *address already in use* when starting | Another program has port 8000: `uv run learnlib serve --port 8010` |
 | The page says the web interface has not been built | Run step 5 again |
 | A file is refused or adds nothing | Scanned pages, photos and `.doc` files are not supported. Save `.doc` as `.docx` |

@@ -25,13 +25,14 @@ from learnlib.errors import LibraryError, NotFound
 from learnlib.ingest.chunking import Excerpt, cut
 from learnlib.library import Library
 from learnlib.parsers import PARSER_VERSION
-from learnlib.parsers.base import ParsedFile, ParseError
+from learnlib.parsers.base import ParsedFile, ParseError, UnreadableFont, plain_font_name
 from learnlib.sources.base import Item
 from learnlib.text import clean, keywords, truncate, tsvector_literal
 
 log = logging.getLogger(__name__)
 
 MAX_REPORTED = 200  # errors and warnings kept per job
+_INCOMPLETE = "incomplete:"  # before the fingerprint of a document that has to be fetched again
 
 
 @dataclass
@@ -139,8 +140,8 @@ class _Worker:
         async with self.library.db.session() as session:
             existing = await self._find(session, item)
             if existing is None:
-                twin = await self._find_twin(session, content_hash)
-                if twin is not None and self._was_moved(twin):
+                twin = await self._find_twin(session, content_hash, item)
+                if twin is not None and self._was_moved(twin, item):
                     await self._adopt(session, twin, item)
                     existing = twin
                 elif twin is not None:
@@ -151,7 +152,23 @@ class _Worker:
             self.progress.unchanged += 1
             return
 
-        parsed = await item.load()
+        try:
+            parsed = await item.load()
+        except UnreadableFont:
+            if existing is not None:
+                await self._remove_garbled(existing, content_hash)
+            raise
+        if parsed.incomplete:
+            fingerprint = _INCOMPLETE + fingerprint
+            if existing is not None and not existing.fingerprint.startswith(_INCOMPLETE):
+                self.progress.unchanged += 1
+                self.progress.warn(item.label, "The full text could not be fetched now. The stored copy was kept.")
+                return
+            if existing is not None and existing.fingerprint == fingerprint:
+                self.progress.unchanged += 1
+                for warning in parsed.warnings:
+                    self.progress.warn(item.label, clean(warning))
+                return
         excerpts = _unique(cut(parsed.blocks, self.library.settings.ingest.chunk_tokens,
                                self.library.settings.ingest.overlap_tokens))  # fmt: skip
         if not excerpts:
@@ -238,7 +255,10 @@ class _Worker:
         """Changes if the file or anything about how it is processed changes. The embedding is not part of it:
         `reindex` renews that without reading the files again."""
         ingest = self.library.settings.ingest
-        parts = [content_hash, PARSER_VERSION, ingest.chunk_tokens, ingest.overlap_tokens, sorted(ingest.preeti_fonts)]
+        fonts = [
+            sorted({plain_font_name(f) for f in names} - {""}) for names in (ingest.preeti_fonts, ingest.legacy_fonts)
+        ]
+        parts = [content_hash, PARSER_VERSION, ingest.chunk_tokens, ingest.overlap_tokens, *fonts]
         return _hash(repr(parts))
 
     @staticmethod
@@ -246,7 +266,7 @@ class _Worker:
         title = item.title or parsed.title
         if not title and item.filename:
             title = PurePath(item.filename).stem.replace("_", " ")
-        return truncate(clean(title or item.external_id), 300) or item.external_id
+        return truncate(clean(title or item.label), 300) or item.label
 
     # ------------------------------------------------------------ finding and removing
 
@@ -268,17 +288,19 @@ class _Worker:
         ).one_or_none()
         return _Existing(*row) if row else None
 
-    async def _find_twin(self, session: AsyncSession, content_hash: str) -> _Existing | None:
+    async def _find_twin(self, session: AsyncSession, content_hash: str, item: Item) -> _Existing | None:
         rows = await session.execute(
             select(*self._COLUMNS)
             .where(Document.collection_id == self.collection.id, Document.content_hash == content_hash)
             .order_by(Document.created_at, Document.id)
         )
         twins = [_Existing(*row) for row in rows]
-        return next((t for t in twins if self._was_moved(t)), twins[0] if twins else None)
+        return next((t for t in twins if self._was_moved(t, item)), twins[0] if twins else None)
 
-    def _was_moved(self, twin: _Existing) -> bool:
+    def _was_moved(self, twin: _Existing, item: Item) -> bool:
         """A folder file whose old path is gone was renamed or moved: keep the document and its bookmarks."""
+        if twin.source == self.source_id == "upload":
+            return twin.external_id == item.filename  # stored before uploads were told apart by content
         return (
             twin.source == self.source_id == "folder"
             and (twin.origin, twin.external_id) not in self.listed
@@ -293,6 +315,19 @@ class _Worker:
             .values(origin=item.origin, external_id=item.external_id, filename=item.filename)
         )
         await session.commit()
+
+    async def _remove_garbled(self, existing: _Existing, content_hash: str) -> None:
+        """The file was refused for its font, so what was read from it under other settings is not text. If the file
+        itself changed, and its earlier content was accepted under these settings, that content is kept."""
+        accepted = existing.fingerprint == self._fingerprint(existing.content_hash)
+        if accepted and existing.content_hash != content_hash:
+            return
+        async with self.library.db.session.begin() as session:
+            removed = await session.scalar(delete(Document).where(Document.id == existing.id).returning(Document.id))
+            if removed is None:
+                return
+            await touch(session, self.collection.id)
+        self.progress.removed += 1
 
     async def remove_missing(self, origin: str) -> None:
         async with self.library.db.session.begin() as session:

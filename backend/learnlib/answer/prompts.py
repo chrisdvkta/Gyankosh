@@ -104,8 +104,18 @@ def check_citations(answer: str, source_count: int) -> tuple[str, list[int]]:
     return _CITATION.sub(rewrite, answer).strip(), sorted(used)
 
 
+# The signal: the token in any case, or its words in capitals. "Uranium is not found in Nepal" is an ordinary answer.
+_SIGNAL = re.compile(r"(?<![^\W_])(?:(?i:not_?found)|NOT FOUND)(?![^\W_])")
+_ONLY_SIGNAL = re.compile(r"[\W_]*not[\s_]*found[\W_]*", re.IGNORECASE)
+# What is cut out of a longer answer is narrower, as "404 NOT FOUND" and `NotFound` can be what the material is about:
+# the exact token, or any form of the signal that stands alone at the beginning.
+_TOKEN = re.compile(r"\s*([\"'`*]*)NOT_FOUND\1(?![^\W_])[.:।]?")
+_LEADING_SIGNAL = re.compile(r"\s*([\"'`*]*)(?:(?i:not_?found)|NOT FOUND)\1\s*[.:!।\n]")
+_ENOUGH_LETTERS = 40
+
+
 class NotFoundFilter:
-    """Holds back the start of a streamed answer until it is clear that it is not the NOT_FOUND signal."""
+    """Holds back the start of a streamed answer while it can still turn out to be only the NOT_FOUND signal."""
 
     def __init__(self) -> None:
         self._held = ""
@@ -116,20 +126,24 @@ class NotFoundFilter:
             return text
         self._held += text
         start = self._held.lstrip(" \n\"'`*").upper().replace(" ", "_")
-        if NOT_FOUND.startswith(start[: len(NOT_FOUND)]):
-            return ""  # empty, a beginning of the signal, or the signal itself
+        if NOT_FOUND.startswith(start) or "NOTFOUND".startswith(start) or says_not_found(self._held):
+            return ""  # empty, a beginning of the signal, or the signal with little else
         self._open = True
-        held, self._held = self._held.lstrip(), ""
+        held, self._held = _without_signal(self._held).lstrip(), ""
         return held
 
 
 def says_not_found(answer: str) -> bool:
     """Small models wrap the signal in other words now and then."""
-    if NOT_FOUND not in answer.upper().replace(" ", "_").replace("NOTFOUND", NOT_FOUND):
-        return False
-    rest = re.sub(r"(?i)not[ _]?found", "", answer)
-    return sum(c.isalpha() for c in rest) < 40
+    if _ONLY_SIGNAL.fullmatch(answer):
+        return True
+    rest, signals = _SIGNAL.subn("", answer)
+    return signals > 0 and sum(c.isalpha() for c in rest) < _ENOUGH_LETTERS
+
+
+def _without_signal(answer: str) -> str:
+    return _TOKEN.sub("", _LEADING_SIGNAL.sub("", answer, count=1) if _LEADING_SIGNAL.match(answer) else answer)
 
 
 def drop_signal(answer: str) -> str:
-    return re.sub(r"\s*NOT_FOUND\.?", "", answer).strip()
+    return _without_signal(answer).strip()

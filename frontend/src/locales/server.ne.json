@@ -28,6 +28,7 @@
   "The file is larger than {mb} MB.": "यो फाइल {mb} MB भन्दा ठूलो छ।",
   "The PDF is too large.": "यो PDF धेरै ठूलो छ।",
   "The PDF could not be downloaded.": "PDF ल्याउन सकिएन।",
+  "The full text could not be fetched now. The stored copy was kept.": "अहिले पूरा पाठ ल्याउन सकिएन। पहिले राखिएको प्रति नै राखियो।",
   "Only the abstract was added. {rest}": "सार मात्र थपियो। {rest}",
   "arXiv could not be reached. Check the internet connection.": "arXiv भेटाउन सकिएन। इन्टरनेट चलेको छ कि छैन हेर्नुहोस्।",
   "{name} is not an arXiv category.": "{name} भन्ने arXiv वर्ग छैन।",

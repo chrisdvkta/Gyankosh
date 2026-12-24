@@ -114,7 +114,9 @@ first:
 
 - Profiles have **no passwords**. Anyone on the network can pick any name and read its saved documents and history.
 - Traffic is not encrypted. Use it only on a network you trust, and never expose it to the internet.
-- Set `server.allowed_hosts` to the names or addresses people will use.
+- People can open it by the computer's IP address or its own name. Other names are refused, which stops hostile web
+  pages from reaching the library through a visitor's browser. If you gave the computer another name, for example in
+  your router, list every name and address people will use in `server.allowed_hosts`: the list replaces the default.
 
 ## Bias and trust
 
