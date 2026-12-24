@@ -37,8 +37,8 @@ troubleshooting.
 With Git, Docker, uv, Ollama and Node.js installed:
 
 ```bash
-git clone https://github.com/chrisdvkta/CS-reasearch-AI.git learning-library
-cd learning-library
+git clone https://github.com/chrisdvkta/Gyankosh.git
+cd Gyankosh
 docker compose up -d --wait                # database
 ollama pull gemma4:e2b-it-qat              # answers and summaries, about 4.3 GB
 ollama pull embeddinggemma:300m-qat-q8_0   # search, about 340 MB

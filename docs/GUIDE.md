@@ -32,8 +32,8 @@ On Linux, if `docker` says *permission denied*, follow Docker's
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/chrisdvkta/CS-reasearch-AI.git learning-library
-cd learning-library
+git clone https://github.com/chrisdvkta/Gyankosh.git
+cd Gyankosh
 ```
 
 Run every command below from this folder.
