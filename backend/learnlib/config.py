@@ -24,7 +24,7 @@ class Section(BaseModel):
 
 
 class AppConfig(Section):
-    name: str = "Learning Library"
+    name: str = "Gyankosh"
 
 
 class ServerConfig(Section):

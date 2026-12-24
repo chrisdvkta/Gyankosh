@@ -1,11 +1,11 @@
-# Learning Library configuration.
+# Gyankosh configuration.
 #
 # Every value here can be overridden by an environment variable: LEARNLIB_<SECTION>__<KEY>, for example
 # LEARNLIB_DATABASE__URL or LEARNLIB_CHAT__MODEL. Keep secrets (admin token, API keys) in the environment.
 # Relative paths are relative to this file. Unknown keys are rejected, so typing mistakes are reported.
 
 app:
-  name: Learning Library
+  name: Gyankosh
 
 # One file per language in backend/learnlib/languages/. The first one is the default.
 languages: [en, ne]

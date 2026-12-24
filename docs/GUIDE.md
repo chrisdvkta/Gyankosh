@@ -1,4 +1,4 @@
-# Running Learning Library
+# Running Gyankosh
 
 This guide takes a computer from nothing to asking questions about your own files. It has been followed on Linux.
 Windows and macOS have not been tested.

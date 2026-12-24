@@ -1,4 +1,4 @@
-# Learning Library
+# Gyankosh
 
 Ask questions about your own study material, in English or Nepali, on your own computer.
 

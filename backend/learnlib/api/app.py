@@ -183,6 +183,6 @@ def _add_web_interface(app: FastAPI, folder: Path) -> None:
     @app.get("/", include_in_schema=False)
     async def no_interface() -> HTMLResponse:
         return HTMLResponse(
-            "<!doctype html><title>Learning Library</title><p>The web interface has not been built. "
+            "<!doctype html><title>Gyankosh</title><p>The web interface has not been built. "
             'The API is running: <a href="/api/docs">reference</a>.</p>'
         )
