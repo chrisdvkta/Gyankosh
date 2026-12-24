@@ -1,0 +1,51 @@
+# lang: language of the question. from: documents that contain the answer. expect: the answer must contain one of
+# the entries of every list. Pairs with the same `pair` ask the same thing in two languages (language parity).
+answerable:
+  - {pair: photosynthesis, lang: ne, q: "प्रकाश संश्लेषण भनेको के हो?", from: [ne-science, en-biology, en-plants-handbook], expect: [[खाना, भोजन, ग्लुकोज, प्रकाश]]}
+  - {pair: photosynthesis, lang: en, q: "What is photosynthesis?", from: [ne-science, en-biology, en-plants-handbook], expect: [[sunlight, light], [food, glucose, sugar]]}
+  - {pair: vapour, lang: ne, q: "पानी बाफ बनेर माथि जाने प्रक्रियालाई के भनिन्छ?", from: [ne-science], expect: [[वाष्पीकरण]]}
+  - {pair: vapour, lang: en, q: "What is it called when water turns to vapour and rises from the sea?", from: [ne-science], expect: [[evaporation, vaporization, vaporisation, वाष्पीकरण]]}
+  - {pair: ors, lang: ne, q: "पुनर्जलीय झोल कसरी बनाउने?", from: [ne-health], expect: [[एक लिटर, १ लिटर, 1 लिटर]]}
+  - {pair: ors, lang: en, q: "How do you prepare oral rehydration solution for diarrhoea?", from: [ne-health], expect: [["one liter", "one litre", "1 liter", "1 litre", "1-liter", "one-liter"]]}
+  - {pair: longest-river, lang: ne, q: "नेपालको सबैभन्दा लामो नदी कुन हो?", from: [ne-geography], expect: [[कर्णाली]]}
+  - {pair: longest-river, lang: en, q: "Which is the longest river in Nepal?", from: [ne-geography], expect: [[Karnali, कर्णाली]]}
+  - {pair: handwash, lang: ne, q: "हात कति समयसम्म धुनुपर्छ?", from: [ne-health], expect: [[बीस, २०, "20"]]}
+  - {pair: handwash, lang: en, q: "For how long should I wash my hands?", from: [ne-health], expect: [["20", twenty]]}
+  - {pair: provinces, lang: ne, q: "नेपालको संविधानले देशलाई कति प्रदेशमा बाँडेको छ?", from: [ne-history], expect: [[सात, ७, "7"]]}
+  - {pair: provinces, lang: en, q: "Into how many provinces does the constitution divide Nepal?", from: [ne-history], expect: [[seven, "7"]]}
+  - {pair: buddha, lang: ne, q: "गौतम बुद्धको जन्म कहाँ भएको थियो?", from: [ne-history], expect: [[लुम्बिनी]]}
+  - {pair: buddha, lang: en, q: "Where was Gautama Buddha born?", from: [ne-history], expect: [[Lumbini, लुम्बिनी]]}
+  - {pair: inertia, lang: ne, q: "जडत्व भनेको के हो?", from: [en-physics], expect: [[जडत्व, जड़त्व, inertia]]}
+  - {pair: inertia, lang: en, q: "What is inertia?", from: [en-physics], expect: [[rest, resist, change]]}
+  - {pair: fuse, lang: ne, q: "फ्युजले बिजुलीका सामान कसरी जोगाउँछ?", from: [en-physics], expect: [[पग्ल, गल्, melt]]}
+  - {pair: fuse, lang: en, q: "How does a fuse protect appliances?", from: [en-physics], expect: [[melt]]}
+  - {pair: heart, lang: ne, q: "मानिसको मुटुमा कति वटा कोठा हुन्छन्?", from: [en-biology], expect: [[चार, ४, "4"]]}
+  - {pair: heart, lang: en, q: "How many chambers does the human heart have?", from: [en-biology], expect: [[four, "4"]]}
+  - {pair: compost, lang: ne, q: "कम्पोस्ट मल तयार हुन कति समय लाग्छ?", from: [en-farming], expect: [[तीन, ३, "3"]]}
+  - {pair: compost, lang: en, q: "How long does compost take to be ready?", from: [en-farming], expect: [[three, "3"]]}
+  - {pair: iodine, lang: ne, q: "पातमा स्टार्च छ कि छैन भनेर कसरी जाँच्ने?", from: [en-plants-handbook], expect: [[आयोडिन, आयोडीन, iodine]]}
+  - {pair: iodine, lang: en, q: "How can you test a leaf for starch?", from: [en-plants-handbook], expect: [[iodine]]}
+  - {pair: binary, lang: ne, q: "बाइनरीमा ५ लाई कसरी लेखिन्छ?", from: [en-computers], expect: [["101", "१०१"]]}
+  - {pair: binary, lang: en, q: "How is the number 5 written in binary?", from: [en-computers], expect: [["101"]]}
+
+# The sources disagree or repeat one another: more than one document must be used.
+diverse:
+  - {lang: en, q: "How high is Mount Everest?", from: [ne-geography, en-everest-survey], expect: [["8,848", "8848"]]}
+  - {lang: ne, q: "सगरमाथाको उचाइ कति छ?", from: [ne-geography, en-everest-survey], expect: [["८,८४८", "८८४८", "8,848", "8848"]]}
+  - {lang: en, q: "Explain photosynthesis", from: [ne-science, en-biology, en-plants-handbook], expect: [[light]]}
+  - {lang: ne, q: "प्रकाश संश्लेषण बुझाउनुहोस्", from: [ne-science, en-biology, en-plants-handbook], expect: [[प्रकाश]]}
+
+# Nothing in the documents answers these. Half are close to a covered subject on purpose.
+unanswerable:
+  - {lang: en, q: "Who won the football World Cup in 2018?"}
+  - {lang: ne, q: "सन् २०१८ को विश्वकप फुटबल कसले जित्यो?"}
+  - {lang: en, q: "What is the capital of Brazil?"}
+  - {lang: ne, q: "ब्राजिलको राजधानी कुन हो?"}
+  - {lang: en, q: "How do I bake a chocolate cake?"}
+  - {lang: ne, q: "मोटरसाइकलको इन्जिन कसरी मर्मत गर्ने?"}
+  - {lang: en, q: "What is the boiling point of mercury?"}
+  - {lang: ne, q: "ज्वालामुखी किन विस्फोट हुन्छ?"}
+  - {lang: en, q: "How many bones are in the human body?"}
+  - {lang: ne, q: "मानव शरीरमा कति वटा हड्डी हुन्छन्?"}
+  - {lang: en, q: "Who was the first woman to climb Mount Everest?"}
+  - {lang: ne, q: "नेपालको राष्ट्रिय जनावर कुन हो?"}

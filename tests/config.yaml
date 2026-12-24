@@ -1,0 +1,9 @@
+# Used by the tests, so that they do not depend on config.yaml in the main folder.
+app: {name: Test Library}
+languages: [en, ne]
+chat: {model: "test-chat:latest"}
+embedding: {model: "test-embed:latest"}
+retrieval: {min_similarity: 0.30}
+sources:
+  folder: {}
+  arxiv: {seconds_between_requests: 0}

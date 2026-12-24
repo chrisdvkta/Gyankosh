@@ -1,15 +1,58 @@
-arxiv:
-  categories:
-    - cs.AI
-    - cs.CV
-    - cs.LG
-    - cs.CL
-    - cs.CR
-  start_year: 2015
-  max_results: 10000
-  batch_size: 100
+# Learning Library configuration.
+#
+# Every value here can be overridden by an environment variable: LEARNLIB_<SECTION>__<KEY>, for example
+# LEARNLIB_DATABASE__URL or LEARNLIB_CHAT__MODEL. Keep secrets (admin token, API keys) in the environment.
+# Relative paths are relative to this file. Unknown keys are rejected, so typing mistakes are reported.
 
-storage:
-  raw_dir: data/raw
-  processed_dir: data/processed
-  db_path: data/processed/papers.db
+app:
+  name: Learning Library
+
+# One file per language in backend/learnlib/languages/. The first one is the default.
+languages: [en, ne]
+
+server:
+  host: 127.0.0.1            # only this computer. Use 0.0.0.0 to serve a classroom, and set an admin token
+  port: 8000
+  static_dir: frontend/out   # the built web interface
+
+database:
+  url: postgresql://learnlib:learnlib@127.0.0.1:5432/learnlib
+
+# Writes answers and summaries.
+chat:
+  provider: ollama           # ollama | openai (any OpenAI-compatible server)
+  base_url: http://127.0.0.1:11434
+  model: gemma4:e2b-it-qat
+  context_tokens: 4096
+  max_answer_tokens: 400
+
+# Turns text into vectors. After changing model or templates run `learnlib reindex`.
+embedding:
+  provider: ollama
+  base_url: http://127.0.0.1:11434
+  model: embeddinggemma:300m-qat-q8_0
+  # The prefixes below are what this model was trained with. Other models need others, or just "{text}".
+  query_template: "task: search result | query: {text}"
+  document_template: "title: {title} | text: {text}"
+
+ingest:
+  max_file_mb: 50
+  max_files: 20
+  temp_dir: data/tmp
+
+retrieval:
+  # Below this similarity the library says "not in your materials" instead of asking the model.
+  # It depends on the embedding model: measure it with eval_rag/ after changing models.
+  min_similarity: 0.30
+
+# Where documents can come from. One file per source in backend/learnlib/sources/.
+sources:
+  folder: {}
+  arxiv: {}
+
+# Optional: collections that should always exist. With `folder`, a plain `learnlib ingest` reads them all.
+collections: []
+#  - name: Science, grade 8
+#    description: Books and notes for class 8
+#    language: ne
+#    folder: library/science-8
