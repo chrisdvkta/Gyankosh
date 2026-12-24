@@ -12,3 +12,13 @@ data/
 
 # Virtual environments
 .venv
+
+# Local settings and secrets
+.env
+.env.*
+
+# Your own study material
+library/
+
+# Database backups hold everyone's history
+*.sql

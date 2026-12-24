@@ -1,369 +1,101 @@
 "use client";
-
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { api, type Topic } from "@/lib/api";
-import { motion } from "framer-motion";
-import {
-  ArrowRight,
-  FileText,
-  Loader2,
-  Minus,
-  RefreshCw,
-  Search,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AdminGate } from "@/components/AdminGate";
+import { CollectionSelect, DocumentCard } from "@/components/Documents";
+import { button, card, Empty, ErrorNote, Field, Loading, LoadMore, PageHead } from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { allDocuments, useCollections } from "@/lib/queries";
 
-function TopicCard({ topic }: { topic: Topic }) {
-  const getTrendIcon = () => {
-    switch (topic.trend) {
-      case "up":
-        return <TrendingUp className="h-4 w-4 text-green-500" />;
-      case "down":
-        return <TrendingDown className="h-4 w-4 text-red-500" />;
-      default:
-        return <Minus className="h-4 w-4 text-muted-foreground" />;
-    }
-  };
-
-  const getTrendColor = () => {
-    switch (topic.trend) {
-      case "up":
-        return "text-green-500";
-      case "down":
-        return "text-red-500";
-      default:
-        return "text-muted-foreground";
-    }
-  };
-
-  const getTrendLabel = () => {
-    switch (topic.trend) {
-      case "up":
-        return "Trending up";
-      case "down":
-        return "Declining";
-      default:
-        return "Stable";
-    }
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -4 }}
-      transition={{ duration: 0.2 }}
-    >
-      <Card className="h-full hover:shadow-lg hover:border-primary/20 transition-all group">
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between">
-            <CardTitle className="text-lg group-hover:text-primary transition-colors">
-              {topic.name}
-            </CardTitle>
-            <div className={`flex items-center gap-1 ${getTrendColor()}`}>
-              {getTrendIcon()}
-              <span className="text-xs">{getTrendLabel()}</span>
-            </div>
-          </div>
-          <CardDescription className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            {topic.paperCount.toLocaleString()} papers
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Keywords */}
-          <div>
-            <span className="text-xs text-muted-foreground">Top keywords:</span>
-            <div className="flex flex-wrap gap-1 mt-1">
-              {topic.keywords.slice(0, 4).map((keyword) => (
-                <Badge key={keyword} variant="outline" className="text-xs">
-                  {keyword}
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          {/* View Papers Link */}
-          <Link
-            href={`/topics/${encodeURIComponent(topic.id)}`}
-            className="block"
-          >
-            <Button
-              variant="ghost"
-              className="w-full justify-between group-hover:bg-primary/10"
-            >
-              View Papers
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </Link>
-        </CardContent>
-      </Card>
-    </motion.div>
-  );
-}
-
-function dedupeTopicsByName(topics: Topic[]): Topic[] {
-  const merged = new Map<string, Topic & { _order: number }>();
-
-  topics.forEach((topic, index) => {
-    const key = topic.name.trim().toLowerCase();
-    const existing = merged.get(key);
-
-    if (!existing) {
-      merged.set(key, { ...topic, _order: index });
-      return;
-    }
-
-    merged.set(key, {
-      ...existing,
-      keywords: Array.from(new Set([...existing.keywords, ...topic.keywords])),
-      paperCount: existing.paperCount + topic.paperCount,
-      trend:
-        existing.paperCount >= topic.paperCount ? existing.trend : topic.trend,
-    });
-  });
-
-  return Array.from(merged.values())
-    .sort((a, b) => b.paperCount - a.paperCount)
-    .map((topic) => {
-      const { _order, ...topicData } = topic;
-      void _order;
-      return topicData;
-    });
-}
-
-function TopicCardSkeleton() {
-  return (
-    <Card className="h-full">
-      <CardHeader className="pb-3">
-        <Skeleton className="h-6 w-3/4" />
-        <Skeleton className="h-4 w-1/2 mt-2" />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-1/4" />
-          <div className="flex gap-1">
-            <Skeleton className="h-5 w-16" />
-            <Skeleton className="h-5 w-16" />
-            <Skeleton className="h-5 w-16" />
-          </div>
-        </div>
-        <Skeleton className="h-9 w-full" />
-      </CardContent>
-    </Card>
-  );
-}
+const href = (collection: string, topic?: string) => `/topics/?${new URLSearchParams({ collection, ...(topic && { topic }) })}`;
 
 export default function TopicsPage() {
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchTopics = async (refresh: boolean = false) => {
-    if (refresh) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    setError(null);
-
-    try {
-      const response = await api.getTopics(refresh);
-      setTopics(dedupeTopicsByName(response.topics));
-    } catch (err) {
-      console.error("Error fetching topics:", err);
-      setError("Failed to load topics. Please try again.");
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTopics();
-  }, []);
-
-  // Calculate stats
-  const totalPapers = topics.reduce((sum, t) => sum + t.paperCount, 0);
-  const trendingTopics = topics.filter((t) => t.trend === "up").length;
-
+  const { t } = useI18n();
+  const router = useRouter();
+  const params = useSearchParams();
+  const collections = useCollections();
+  const collection = params.get("collection") || collections.data?.[0]?.id || "";
+  const topic = params.get("topic");
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Page Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-12"
-      >
-        <h1 className="text-4xl font-bold mb-4">Explore Research Topics</h1>
-        <p className="text-muted-foreground max-w-2xl mx-auto">
-          Discover research areas in Computer Science through AI-powered topic
-          clustering. Topics are automatically generated by analyzing paper
-          embeddings and extracting common themes.
-        </p>
-      </motion.div>
+    <>
+      <PageHead title={t("topics.title")} lead={t("topics.lead")} />
+      {collections.isPending ? <Loading />
+        : !collections.data ? <ErrorNote error={collections.error} onRetry={() => collections.refetch()} />
+        : !collection ? <Empty title={t("topics.no_collections")} actions={<Link href="/" className={button.plain}>{t("error.page_home")}</Link>}>{t("library.empty_help")}</Empty>
+        : (
+          <>
+            <div className="mb-6 max-w-sm">
+              <Field label={t("collection.choose")}>{(props) => <CollectionSelect {...props} value={collection} onChange={(id) => router.push(href(id))} />}</Field>
+            </div>
+            {topic ? <TopicDocuments key={topic} collection={collection} topic={topic} /> : <TopicList key={collection} collection={collection} />}
+          </>
+        )}
+    </>
+  );
+}
 
-      {/* Stats Overview */}
-      {!isLoading && topics.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8"
-        >
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <p className="text-3xl font-bold text-primary">
-                  {topics.length}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Topics Discovered
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <p className="text-3xl font-bold text-primary">
-                  {totalPapers.toLocaleString()}
-                </p>
-                <p className="text-sm text-muted-foreground">Total Papers</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <p className="text-3xl font-bold text-green-500">
-                  {trendingTopics}
-                </p>
-                <p className="text-sm text-muted-foreground">Trending Topics</p>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+function TopicList({ collection }: { collection: string }) {
+  const { t, tn } = useI18n();
+  const client = useQueryClient();
+  const topics = useQuery({ queryKey: ["topics", collection], queryFn: () => api.topics(collection) });
+  const refresh = useMutation({
+    mutationFn: () => api.refreshTopics(collection),
+    onSuccess: (data) => {
+      client.setQueryData(["topics", collection], data);
+      client.removeQueries({ queryKey: ["topic-documents", collection] });
+    },
+  });
+  if (topics.isPending) return <Loading />;
+  if (!topics.data) return <ErrorNote error={topics.error} onRetry={() => topics.refetch()} />;
+  const { topics: list, stale } = topics.data;
+  return (
+    <div className="space-y-5">
+      {list.length === 0 ? <Empty title={t("topics.empty")}>{t("topics.empty_help")}</Empty> : (
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {list.map((topic) => (
+            <li key={topic.id}>
+              <Link href={href(collection, topic.id)} className={`${card} block h-full p-4 hover:border-blue`}>
+                <span className="block font-display text-xl leading-snug font-bold">{topic.name}</span>
+                <span className="mt-1 block text-soft">{topic.keywords.join(", ")}</span>
+                <span className="mt-2 block text-base text-soft">{tn("library.documents", topic.document_count)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-
-      {/* Topics Grid */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold">All Topics</h2>
-          <div className="flex items-center gap-4">
-            {!isLoading && (
-              <span className="text-sm text-muted-foreground">
-                {topics.length} topics discovered
-              </span>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => fetchTopics(true)}
-              disabled={isRefreshing || isLoading}
-            >
-              {isRefreshing ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <RefreshCw className="h-4 w-4 mr-2" />
-              )}
-              Refresh
-            </Button>
-          </div>
-        </div>
-
-        {error && (
-          <Card className="mb-6 border-destructive">
-            <CardContent className="pt-6">
-              <p className="text-destructive text-center">{error}</p>
-              <Button
-                variant="outline"
-                className="mx-auto mt-4 block"
-                onClick={() => fetchTopics()}
-              >
-                Try Again
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <TopicCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : topics.length === 0 ? (
-          <Card>
-            <CardContent className="pt-6 text-center">
-              <Search className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-              <p className="text-muted-foreground">
-                No topics have been generated yet.
-              </p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Topics will be available once papers have been indexed.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <motion.div
-            layout
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-          >
-            {topics.map((topic, index) => (
-              <motion.div
-                key={topic.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-              >
-                <TopicCard topic={topic} />
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
+      <div className="space-y-3">
+        {stale && <p>{t("topics.stale")}</p>}
+        {refresh.isError && <ErrorNote error={refresh.error} />}
+        <AdminGate>
+          <button type="button" className={button.plain} disabled={refresh.isPending} onClick={() => refresh.mutate()}>{t(refresh.isPending ? "topics.refreshing" : "topics.refresh")}</button>
+        </AdminGate>
       </div>
-
-      {/* Info Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-      >
-        {/* <Card className="bg-gradient-to-r from-primary/5 to-secondary/5">
-          <CardContent className="flex flex-col md:flex-row items-center justify-between gap-6 py-8">
-            <div>
-              <Badge variant="secondary" className="mb-2">
-                How It Works
-              </Badge>
-              <h3 className="text-xl font-bold mb-2">AI-Powered Clustering</h3>
-              <p className="text-muted-foreground max-w-md">
-                Topics are automatically discovered by clustering paper
-                embeddings using machine learning. Keywords are extracted using
-                TF-IDF analysis of paper abstracts within each cluster.
-              </p>
-            </div>
-            <div className="flex-shrink-0">
-              <div className="h-32 w-32 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
-                <Search className="h-12 w-12 text-primary/50" />
-              </div>
-            </div>
-          </CardContent>
-        </Card> */}
-      </motion.div>
     </div>
+  );
+}
+
+function TopicDocuments({ collection, topic }: { collection: string; topic: string }) {
+  const { t } = useI18n();
+  const name = useQuery({ queryKey: ["topics", collection], queryFn: () => api.topics(collection) }).data?.topics.find(({ id }) => id === topic)?.name;
+  const documents = useInfiniteQuery({
+    queryKey: ["topic-documents", collection, topic],
+    queryFn: ({ pageParam }) => api.topicDocuments(collection, topic, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
+  });
+  const items = allDocuments(documents.data);
+  const gone = documents.error instanceof ApiError && ["not_found", "invalid_input"].includes(documents.error.code);
+  return (
+    <section>
+      <Link href={href(collection)} className={button.text}><ArrowLeft aria-hidden className="size-5" />{t("topics.back")}</Link>
+      {name && <h2 className="mb-3 text-2xl">{name}</h2>}
+      {documents.isPending ? <Loading />
+        : !items ? <ErrorNote error={documents.error} message={gone ? t("topics.gone") : undefined} onRetry={gone ? undefined : () => documents.refetch()} />
+        : items.length === 0 ? <Empty title={t("collection.empty")} />
+        : <><ul className="mb-4 space-y-3">{items.map((doc) => <DocumentCard key={doc.id} doc={doc} />)}</ul><LoadMore query={documents} /></>}
+    </section>
   );
 }

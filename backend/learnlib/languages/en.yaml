@@ -1,0 +1,20 @@
+# A language the library can answer in. Copy this file to add one, then list its code in config.yaml.
+code: en
+name: English
+prompt_name: English          # how the model is told to use it
+script: Latin                 # Unicode script name, used to recognise the language of a text
+# Word endings removed before keyword matching, longest first. Keep this list short and safe.
+suffixes: [s]
+folds: {}
+# Written with a full stop that does not end a sentence. Leave out the last full stop.
+abbreviations: [Dr, Mr, Mrs, Ms, Prof, Fig, Figs, Eq, No, vs, etc, al, e.g, i.e, St, Sec, Vol, pp, cf, approx]
+stopwords: >-
+  a about after all also an and any are as at be because been being between both but by can could did do does
+  each for from had has have he her his how i if in into is it its may more most no not of on one only or other
+  our out over she should so some such than that the their them then there these they this those through to two
+  under up use used using very was we were what when where which while who why will with would you your et al
+  define describe explain tell give list please
+messages:
+  empty_library: There are no documents here yet. Add some study material first.
+  no_match: I could not find anything about this in your materials.
+  model: Your materials do not seem to contain the answer to this question.

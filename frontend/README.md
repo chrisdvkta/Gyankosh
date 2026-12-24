@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Web interface
 
-## Getting Started
-
-First, run the development server:
+A static Next.js site in English and Nepali. `npm run build` writes it to `out/`, and the Python server serves that
+folder on the same port as the API. Node is needed only to build. The built pages make no requests to the internet.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run build       # writes out/
+npm run dev         # development, forwards /api to API_URL (default http://127.0.0.1:8000)
+npm run lint
+npm run typecheck
+npm test            # needs Node 22.18 or newer
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Add a language
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Copy `src/locales/en.json`, translate it, and add one line to `src/locales/index.ts`. The tests check that every
+language has the same keys. Fonts are in `src/app/globals.css`; add one there if the script needs it.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Add an import source
 
-## Learn More
+Nothing to do here: the import form is built from `GET /api/config`. To translate a source, add the optional keys
+`source.<id>.description`, `source.<id>.<param>.label` and `source.<id>.<param>.help` to the language files.
 
-To learn more about Next.js, take a look at the following resources:
+## Licences
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`src/components/react-bits/` is copied from [React Bits](https://reactbits.dev) and is **not** under this project's MIT
+licence. It is MIT with the Commons Clause: free to use inside an application, but the components may not be sold,
+sublicensed or redistributed on their own. See `LICENSE.md` in that folder. Notices for everything shipped in the page
+are in `public/licenses/`.
