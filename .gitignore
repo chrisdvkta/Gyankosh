@@ -19,3 +19,6 @@ data/
 
 # Your own study material
 library/
+
+# Database backups hold everyone's history
+*.sql

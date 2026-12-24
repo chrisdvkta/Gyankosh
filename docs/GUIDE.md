@@ -186,6 +186,8 @@ uv sync
 cd frontend && npm ci && npm run build && cd ..
 ```
 
+If `git pull` refuses because you edited `config.yaml`, run `git stash`, then `git pull`, then `git stash pop`.
+
 ## When something goes wrong
 
 Start with `uv run learnlib doctor`. For the full details of an error, add `-v`: `uv run learnlib -v doctor`.
