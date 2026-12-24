@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -26,7 +27,7 @@ from learnlib.api.guard import Guard
 from learnlib.api.routes import library as library_routes
 from learnlib.api.routes import people, reading, status
 from learnlib.config import Settings, get_settings
-from learnlib.db.session import DatabaseSetupError
+from learnlib.db.session import DB_ERRORS, DatabaseSetupError, connection_problem
 from learnlib.declared import ensure_configured
 from learnlib.errors import LibraryError
 from learnlib.ingest.jobs import JobRunner
@@ -95,9 +96,9 @@ async def _set_up(app: FastAPI) -> bool:
         await app.state.jobs.start()
     except DatabaseSetupError as error:
         app.state.setup_problem = str(error)
-    except (DBAPIError, OSError) as error:
+    except DB_ERRORS as error:
         log.debug("database not ready: %s", error)
-        app.state.setup_problem = "The database is not answering. Check that PostgreSQL is running and database.url."
+        app.state.setup_problem = connection_problem(error)
     else:
         app.state.ready, app.state.setup_problem = True, None
         return True
@@ -138,6 +139,11 @@ def _add_error_handlers(app: FastAPI) -> None:
     async def http_error(_: Request, error: HTTPException) -> Response:
         code = {404: "not_found", 405: "bad_request", 413: "too_large"}.get(error.status_code, "bad_request")
         return _error(error.status_code, code, str(error.detail), error.headers)
+
+    @app.exception_handler(asyncpg.PostgresError)
+    async def database_refused(request: Request, error: Exception) -> Response:
+        log.warning("database problem in %s: %s", request.url.path, type(error).__name__)
+        return _error(503, "db_unavailable", "The database is not answering. Try again in a moment.")
 
     @app.exception_handler(DBAPIError)
     @app.exception_handler(OSError)

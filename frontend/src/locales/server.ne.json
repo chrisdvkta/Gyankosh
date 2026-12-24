@@ -100,5 +100,8 @@
   "The database is not answering.": "डाटाबेसले जवाफ दिएन।",
   "The database is not answering. Try again in a moment.": "डाटाबेसले जवाफ दिएन। एकछिनपछि फेरि प्रयास गर्नुहोस्।",
   "Something went wrong while answering.": "उत्तर दिँदा केही गडबड भयो।",
-  "The {role} model {name} is not installed.": "{name} मोडेल ({role}) राखिएको छैन।"
+  "The {role} model {name} is not installed.": "{name} मोडेल ({role}) राखिएको छैन।",
+  "The database refused the user name or password. Check database.url.": "डाटाबेसले प्रयोगकर्ता नाम वा पासवर्ड स्वीकार गरेन। database.url जाँच्नुहोस्।",
+  "The database named in database.url does not exist.": "database.url मा लेखिएको डाटाबेस छैन।",
+  "The database is not answering. Check that PostgreSQL is running and that database.url is right.": "डाटाबेसले जवाफ दिएन। PostgreSQL चलिरहेको छ र database.url ठीक छ भनी जाँच्नुहोस्।"
 }

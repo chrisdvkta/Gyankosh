@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import asyncpg
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from learnlib.config import DatabaseConfig
@@ -16,6 +18,19 @@ SCHEMA_VERSION = 1
 # Advisory locks work across processes, so the web server and the command line cannot ingest at the same time.
 LOCK_SETUP = 0x4C4C_0001
 LOCK_WRITER = 0x4C4C_0002
+
+
+# What a database that cannot be reached or used raises. A refused login comes from the driver itself, unwrapped.
+DB_ERRORS = (DBAPIError, OSError, asyncpg.PostgresError)
+
+
+def connection_problem(error: Exception) -> str:
+    """Says in one sentence why the database could not be used and where to look."""
+    if isinstance(error, asyncpg.InvalidAuthorizationSpecificationError):
+        return "The database refused the user name or password. Check database.url."
+    if isinstance(error, asyncpg.InvalidCatalogNameError):
+        return "The database named in database.url does not exist."
+    return "The database is not answering. Check that PostgreSQL is running and that database.url is right."
 
 
 class DatabaseSetupError(RuntimeError):

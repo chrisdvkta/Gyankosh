@@ -17,6 +17,7 @@ from learnlib import languages
 from learnlib.answer import prompts
 from learnlib.answer.queue import Reservation
 from learnlib.db.models import ChatMessage, ChatSession
+from learnlib.db.session import DB_ERRORS
 from learnlib.errors import LibraryError
 from learnlib.languages import Language
 from learnlib.library import Library
@@ -47,7 +48,7 @@ async def ask(library: Library, question: Question, place: Reservation) -> Async
                 yield event
     except LibraryError as error:
         yield "error", {"message": error.message, "code": error.code}
-    except (DBAPIError, OSError):
+    except DB_ERRORS:
         log.exception("database problem while answering")
         yield "error", {"message": "The database is not answering.", "code": "db_unavailable"}
     except Exception:

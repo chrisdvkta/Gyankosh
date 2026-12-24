@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from learnlib.db.session import DB_ERRORS, connection_problem
 from learnlib.errors import LibraryError
 from learnlib.library import REINDEX_MESSAGE, Library
 
@@ -24,9 +25,9 @@ async def check(library: Library, setup_problem: str | None = None) -> dict[str,
             async with library.db.session() as session:
                 if not await library.index_is_current(session):
                     problems.append(REINDEX_MESSAGE)
-    except (SQLAlchemyError, OSError) as error:
+    except (SQLAlchemyError, *DB_ERRORS) as error:
         log.debug("database check failed: %s", error)
-        problems.append(setup_problem or "The database is not answering. Check that PostgreSQL is running.")
+        problems.append(setup_problem or connection_problem(error))
         db = False
 
     models_ok = True

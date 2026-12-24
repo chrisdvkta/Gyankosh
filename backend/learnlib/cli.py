@@ -11,11 +11,10 @@ from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.exc import DBAPIError
 
 from learnlib import __version__
 from learnlib.config import Settings, config_file, get_settings
-from learnlib.db.session import DatabaseSetupError
+from learnlib.db.session import DB_ERRORS, DatabaseSetupError, connection_problem
 from learnlib.declared import ensure, ensure_configured
 from learnlib.errors import LibraryError
 from learnlib.ingest.pipeline import Progress, ingest, reindex
@@ -47,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {'.'.join(map(str, problem['loc']))}: {problem['msg']}", file=sys.stderr)
     except (Failed, LibraryError, DatabaseSetupError, ValueError, FileNotFoundError) as error:
         print(f"Error: {error}", file=sys.stderr)
-    except (DBAPIError, OSError) as error:
+    except DB_ERRORS as error:
         if arguments.verbose:
             raise
         reason = str(getattr(error, "orig", None) or error).splitlines()[0]
@@ -206,8 +205,8 @@ async def _doctor(library: Library) -> int:
         await library.db.setup()
     except DatabaseSetupError as error:
         problem = str(error)
-    except (DBAPIError, OSError):
-        problem = "The database is not answering. Check that PostgreSQL is running and that database.url is right."
+    except DB_ERRORS as error:
+        problem = connection_problem(error)
     report = await check(library, setup_problem=problem)
     print(f"configuration  {config_file()}")
     print(f"database       {'ok' if report['db'] and not problem else 'PROBLEM'}")

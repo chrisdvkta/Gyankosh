@@ -10,9 +10,10 @@ from uuid import UUID
 
 from sqlalchemy import cast, func, insert, select, update
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 
 from learnlib.db.models import Job
+from learnlib.db.session import DB_ERRORS
 from learnlib.errors import Busy, LibraryError
 from learnlib.ingest.pipeline import Progress
 from learnlib.library import Library
@@ -57,7 +58,7 @@ class JobRunner:
             self._clean_up(self._queue.get_nowait())
         try:
             await self._mark_interrupted()
-        except (DBAPIError, OSError):
+        except DB_ERRORS:
             log.warning("could not mark unfinished jobs; this happens at the next start")
 
     async def submit(
@@ -105,7 +106,7 @@ class JobRunner:
                     except LibraryError as error:
                         failed = True
                         progress.errors.append(_problem(error.message, progress.current))
-                    except (DBAPIError, OSError):
+                    except DB_ERRORS:
                         raise
                     except Exception:
                         log.exception("job %s failed", entry.job_id)
@@ -136,7 +137,7 @@ class JobRunner:
             try:
                 await self._save(job_id, status="failed", current=None, errors=problem, finished_at=func.now())
                 return
-            except (SQLAlchemyError, OSError):
+            except (SQLAlchemyError, *DB_ERRORS):
                 await asyncio.sleep(MARK_PAUSE_SECONDS)
         log.warning("could not record the end of job %s; this happens at the next start", job_id)
 

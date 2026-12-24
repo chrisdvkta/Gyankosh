@@ -31,29 +31,25 @@ It has been developed and measured on Linux. Windows and macOS have not been tes
 
 ## Quick start
 
-These steps need internet. Running the library afterwards does not.
+**New to this? Follow the [step-by-step guide](docs/GUIDE.md).** It also covers stopping, backups and
+troubleshooting.
+
+With Git, Docker, uv, Ollama and Node.js installed:
 
 ```bash
-git clone <this repository> learning-library
+git clone https://github.com/chrisdvkta/CS-reasearch-AI.git learning-library
 cd learning-library
-
-# 1. Database (or use your own PostgreSQL with pgvector and set LEARNLIB_DATABASE__URL)
-docker compose up -d
-
-# 2. Models
+docker compose up -d --wait                # database
 ollama pull gemma4:e2b-it-qat              # answers and summaries, about 4.3 GB
 ollama pull embeddinggemma:300m-qat-q8_0   # search, about 340 MB
-
-# 3. Program and web page
 uv sync
-(cd frontend && npm ci && npm run build)
-
-# 4. Check everything, then start
-uv run learnlib doctor
+(cd frontend && npm ci && npm run build)   # web page
+uv run learnlib doctor                     # check everything
 uv run learnlib serve
 ```
 
-Open <http://127.0.0.1:8000>, choose a name, create a collection and add files.
+Then open <http://127.0.0.1:8000>. These steps need internet; running the library afterwards does not. If port 5432
+is taken by another PostgreSQL, see [the guide](docs/GUIDE.md#3-start-the-database).
 
 ## Adding your material
 
