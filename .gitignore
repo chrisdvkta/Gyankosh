@@ -12,3 +12,10 @@ data/
 
 # Virtual environments
 .venv
+
+# Local settings and secrets
+.env
+.env.*
+
+# Your own study material
+library/

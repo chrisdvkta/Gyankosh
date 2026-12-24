@@ -1,0 +1,22 @@
+# PostgreSQL with pgvector for the library. It listens on this computer only; the password is the default in
+# config.yaml and is not meant for a database reachable from a network.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: learnlib
+      POSTGRES_PASSWORD: learnlib
+      POSTGRES_DB: learnlib
+    ports:
+      - "127.0.0.1:${LEARNLIB_DB_PORT:-5432}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learnlib -d learnlib"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db:
